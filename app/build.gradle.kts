@@ -11,8 +11,8 @@ android {
         applicationId = "com.dumbbo.launcher"
         minSdk = 35
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        versionName = "0.1." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
     }
 
     buildTypes {
