@@ -368,7 +368,12 @@ class MainActivity : ComponentActivity() {
                     onBack = { showAllApps = false },
                 )
             } else {
+                val allCheckIns by viewModel.checkIns.collectAsState()
+                val moodScore = remember(allCheckIns) {
+                    com.dumbbo.domain.MoodMath.dailyScores(allCheckIns, java.time.ZoneId.systemDefault()).entries.lastOrNull()?.value
+                }
                 HomeScreen(
+                    moodScore = moodScore,
                     state = state,
                     pagerState = pager,
                     onAllApps = { showAllApps = true },

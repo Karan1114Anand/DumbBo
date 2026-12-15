@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -89,16 +91,21 @@ fun HomeScreen(
     onOpenHabit: (String) -> Unit,
     onAddHabit: () -> Unit,
     onOpenMood: () -> Unit = {},
+    moodScore: Double? = null,
 ) {
+    var habitsOpen by rememberSaveable { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(habitsOpen) { habitsOpen = false }
+    val ctx = LocalContext.current
+    val photoStore = remember(ctx) { com.dumbbo.data.PhotoStore(ctx) }
     val scope = rememberCoroutineScope()
     val onOpenWalkman: () -> Unit = { scope.launch { pagerState.animateScrollToPage(1) } }
-    Column(Modifier.fillMaxSize().background(LocalPalette.current.background).padding(horizontal = 20.dp, vertical = 16.dp)) {
+    Box(Modifier.fillMaxSize().background(LocalPalette.current.background)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp)) {
         HorizontalPager(pagerState, Modifier.fillMaxWidth().weight(1f)) { page ->
             when (page) {
                 0 -> ClockPage(
                     state, art, onOpenSettings, onRequestStepsPermission, onOpenWalkman,
-                    onPlayPause, onNext, onPrevious, onSeekBy,
-                    onToggleHabitToday, onOpenHabit, onAddHabit, onOpenMood,
+                    onOpenMood, moodScore, photoStore, { habitsOpen = true },
                 )
                 else -> WalkmanPage(
                     state, art, { ClockHeader(state) }, onPlayPause, onNext, onPrevious, onSeekBy,
@@ -111,6 +118,16 @@ fun HomeScreen(
         DockRow(state.dock, onLaunch)
         Spacer(Modifier.height(20.dp))
         BottomBar(state, onAllApps, onRequestNormal, onCancelCountdown, onReturnToSimple, onTogglePresence)
+    }
+    SlideOverlay(habitsOpen, onClose = { habitsOpen = false }) {
+        HabitsSection(
+            rows = state.habits,
+            loaded = state.habitsLoaded,
+            onToggleToday = onToggleHabitToday,
+            onOpenHabit = { habitsOpen = false; onOpenHabit(it) },
+            onAdd = { habitsOpen = false; onAddHabit() },
+        )
+    }
     }
 }
 
@@ -136,75 +153,34 @@ private fun ClockPage(
     onOpenSettings: () -> Unit,
     onRequestStepsPermission: () -> Unit,
     onOpenWalkman: () -> Unit,
-    onPlayPause: () -> Unit,
-    onNext: () -> Unit,
-    onPrevious: () -> Unit,
-    onSeekBy: (Long) -> Unit,
-    onToggleHabitToday: (String) -> Unit,
-    onOpenHabit: (String) -> Unit,
-    onAddHabit: () -> Unit,
     onOpenMood: () -> Unit,
+    moodScore: Double?,
+    photoStore: com.dumbbo.data.PhotoStore,
+    onOpenHabits: () -> Unit,
 ) {
-    // The Walkman slot has a fixed place at the bottom and is never hidden; the content above scrolls if it must.
     BoxWithConstraints(Modifier.fillMaxSize().combinedClickable(onClick = {}, onLongClick = onOpenSettings)) {
         val density = LocalDensity.current
-        val fontScale = density.fontScale
         val pageHeight = maxHeight
-        // Natural height of the scrolling content and of the full cassette slot, both measured (dp). The slot is
-        // only re-measured while it is full, so switching to compact cannot feed back into the decision.
-        // Saveable: after recreation / process death the first frame already uses the last measured values, so
-        // there is no full -> compact jump. On a true cold start the habits are not loaded on frame 1 (content is
-        // short, full is right); the decision then follows the content one frame after it changes.
         var contentDp by rememberSaveable { mutableFloatStateOf(0f) }
-        var fullSlotDp by rememberSaveable { mutableFloatStateOf(0f) }
-        val compact = useCompactCassette(
-            pageHeight = pageHeight.value,
-            contentHeight = contentDp,
-            fullSlotHeight = if (fullSlotDp > 0f) fullSlotDp else defaultFullSlot(fontScale),
-            fontScale = fontScale,
-        )
-        Column(Modifier.fillMaxSize()) {
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                val top = maxHeight
-                Column(Modifier.fillMaxWidth().heightIn(min = top).verticalScroll(rememberScrollState())) {
-                    Column(
-                        Modifier.fillMaxWidth().onSizeChanged { contentDp = with(density) { it.height.toDp().value } }.padding(top = CLOCK_TOP_OFFSET),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        // The MOOD button overlays the right end of the date row: the header's height is unchanged.
-                        Box(Modifier.fillMaxWidth()) {
-                            Box(Modifier.align(Alignment.TopCenter)) { ClockHeader(state) }
-                            MoodEntry(state.moodPrompt, onOpenMood, Modifier.align(Alignment.BottomEnd))
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        DayTimeline(state.timeline, state.reminderDots)
-                        Spacer(Modifier.height(12.dp))
-                        StepsRow(state.steps, state.stepGoal, onRequestStepsPermission)
-                        Spacer(Modifier.height(8.dp))
-                        HabitsSection(
-                            rows = state.habits,
-                            loaded = state.habitsLoaded,
-                            onToggleToday = onToggleHabitToday,
-                            onOpenHabit = onOpenHabit,
-                            onAdd = onAddHabit,
-                        )
-                    }
-                }
+        // The widget row takes what the clock, timeline and steps leave, but never less than 200dp (then the page scrolls).
+        val rowHeight = (pageHeight - contentDp.dp - 12.dp).coerceAtLeast(200.dp)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = CLOCK_TOP_OFFSET)) {
+            Column(
+                Modifier.fillMaxWidth().onSizeChanged { contentDp = with(density) { it.height.toDp().value } + CLOCK_TOP_OFFSET.value },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                ClockHeader(state)
+                Spacer(Modifier.height(12.dp))
+                DayTimeline(state.timeline, state.reminderDots)
+                Spacer(Modifier.height(12.dp))
+                StepsRow(state.steps, state.stepGoal, onRequestStepsPermission)
             }
-            MiniCassette(
-                walkman = state.walkman,
-                art = art,
-                reelAngleDeg = { state.reelAngle },
-                onOpen = onOpenWalkman,
-                onPlayPause = onPlayPause,
-                onNext = onNext,
-                onPrevious = onPrevious,
-                onSeekBy = onSeekBy,
-                compact = compact,
-                modifier = Modifier
-                    .onSizeChanged { if (!compact) fullSlotDp = with(density) { it.height.toDp().value } }
-                    .padding(top = 8.dp, bottom = 8.dp).fillMaxWidth(),
-            )
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth().height(rowHeight), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SideRail(art, onOpenHabits, onOpenWalkman)
+                MoodWidget(moodScore, state.moodPrompt, onOpenMood, Modifier.weight(1f).fillMaxHeight())
+                PhotoWidget(photoStore, Modifier.weight(1f).fillMaxHeight())
+            }
         }
     }
 }
