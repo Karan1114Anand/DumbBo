@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mode notification icon: an outlined pill with its right half filled. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M7,6h10a6,6 0,0 1,0 12H7A6,6 0,0 1,7 6zM7,8a4,4 0,0 0,0 8h5V8z" />
+</vector>

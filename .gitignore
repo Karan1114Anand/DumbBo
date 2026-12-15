@@ -1,0 +1,10 @@
+.sdk/
+build/
+.gradle/
+local.properties
+dist/
+.superpowers/
+.kotlin/
+*.jks
+*.keystore
+*.apk
