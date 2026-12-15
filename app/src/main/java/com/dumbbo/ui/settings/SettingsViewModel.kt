@@ -87,6 +87,16 @@ class SettingsViewModel(
 
     fun stepWater(delta: Int) = update { it.copy(waterIntervalHours = (it.waterIntervalHours + delta).coerceIn(1, 12)) }
 
+    /** The owner's Moments switch; the app-level hook (re)schedules or cancels the sync worker. */
+    fun setMomentsEnabled(on: Boolean) = update { it.copy(momentsEnabled = on) }
+
+    fun setWidgetShowPhoto(on: Boolean) = update { it.copy(widgetShowPhoto = on) }
+
+    fun setMomentsNudge(on: Boolean) = update { it.copy(momentsNudge = on) }
+
+    /** Switching never deletes friends, keys or Moments; the app-level hooks drop launcher alarms and re-arm the nudge. */
+    fun setAppMode(mode: com.dumbbo.domain.AppMode) = update { it.copy(appMode = mode) }
+
     /** Null means NONE: no UPI app on Home. */
     fun setUpiApp(pkg: String?) = update { it.copy(upiPackage = pkg) }
 

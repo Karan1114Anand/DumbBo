@@ -7,6 +7,7 @@ import com.dumbbo.data.DEFAULT_SETTINGS
 import com.dumbbo.data.SettingsRepository
 import com.dumbbo.data.tryUpdate
 import com.dumbbo.domain.AppEntry
+import com.dumbbo.domain.AppMode
 import com.dumbbo.domain.SleepSchedule
 import com.dumbbo.domain.StepsResult
 import com.dumbbo.domain.StepsSource
@@ -25,7 +26,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalTime
 import java.time.ZonedDateTime
 
-enum class OnboardingStep { NAME, WAKE, BEDTIME, WATER, APPS, PERMISSIONS, DONE }
+enum class OnboardingStep { MODE, NAME, WAKE, BEDTIME, WATER, APPS, MOMENTS, PERMISSIONS, DONE }
 
 data class OnboardingUiState(
     val step: OnboardingStep,
@@ -43,6 +44,11 @@ data class OnboardingUiState(
     val saveFailed: Boolean = false,
     /** Health Connect is missing or unsupported on this phone; the step offers only Skip. */
     val healthUnavailable: Boolean = false,
+    val mode: AppMode = AppMode.LAUNCHER,
+    /** Moments-only: turn Moments on at the end (default yes). */
+    val momentsOn: Boolean = true,
+    /** BACK is offered (not on the first screen of the flow). */
+    val canBack: Boolean = false,
 ) {
     val canNext: Boolean get() = step != OnboardingStep.NAME || name.isNotBlank()
     val schedule: SleepSchedule get() = SleepSchedule(bedtime = bedtime, wake = wake)
@@ -72,7 +78,15 @@ class OnboardingViewModel(
         /** Health Connect state, kept apart from [granted] because the system re-check cannot see it. */
         val healthGranted: Boolean = false,
         val healthUnavailable: Boolean = false,
-    )
+        val mode: AppMode = AppMode.LAUNCHER,
+        /** The mode choice screen comes first (set by [beginFresh]; tests and the old flow start at NAME). */
+        val askMode: Boolean = false,
+        /** A Moments-only owner switching to the launcher: only the launcher steps. */
+        val launcherOnly: Boolean = false,
+        val momentsOn: Boolean = true,
+    ) {
+        val plan: List<OnboardingStep> get() = OnboardingPlan.steps(mode, askMode, launcherOnly)
+    }
 
     /** Null while loading. The shared catalog reads the package manager off the main thread. */
     private val loaded = MutableStateFlow<List<AppEntry>?>(null)
@@ -101,8 +115,11 @@ class OnboardingViewModel(
         permission = if (d.step == OnboardingStep.PERMISSIONS) d.queue.getOrNull(d.queueIndex) else null,
         granted = if (d.healthGranted) d.granted + PermissionStep.HEALTH_CONNECT else d.granted,
         healthUnavailable = d.healthUnavailable,
-        loading = loaded.value == null,
+        loading = loaded.value == null && d.mode == AppMode.LAUNCHER,
         saveFailed = d.saveFailed,
+        mode = d.mode,
+        momentsOn = d.momentsOn,
+        canBack = d.step != d.plan.first() || d.launcherOnly,
     )
 
     private fun installed(): List<AppEntry> = loaded.value.orEmpty()
@@ -131,6 +148,8 @@ class OnboardingViewModel(
      * the skip hint; denied, failed or a throwing source just leave the step ungranted.
      */
     fun refreshHealth() {
+        // Moments only never touches Health Connect (and nothing is known before the mode is chosen).
+        if (draft.value.step == OnboardingStep.MODE || draft.value.mode != AppMode.LAUNCHER) return
         healthJob?.cancel() // a newer read supersedes an older, possibly slower one
         healthJob = viewModelScope.launch {
             val r = try {
@@ -145,37 +164,82 @@ class OnboardingViewModel(
         }
     }
 
+    /** First run on a fresh install: starts at the mode choice. */
+    private var begun = false
+    private var setupStarted = false
+
+    /** Idempotent: a recomposition or rotation must not send the owner back to the first screen. */
+    fun beginFresh() {
+        if (begun) return
+        begun = true
+        draft.update { it.copy(step = OnboardingStep.MODE, askMode = true) }
+    }
+
+    /** A Moments-only owner switched to the launcher: only the launcher steps, the stored [name] kept. */
+    fun startLauncherSetup(name: String) {
+        if (setupStarted) return
+        setupStarted = true
+        finishing = false
+        val ticked = catalog.catalog.value?.defaults.orEmpty()
+        draft.value = if (name.isBlank()) {
+            Draft(step = OnboardingStep.NAME, ticked = ticked)
+        } else {
+            Draft(step = OnboardingStep.WAKE, name = name, ticked = ticked, launcherOnly = true)
+        }
+    }
+
+    fun chooseMode(mode: AppMode) = draft.update {
+        if (it.step != OnboardingStep.MODE) it
+        else {
+            val plan = OnboardingPlan.steps(mode, it.askMode, false)
+            it.copy(mode = mode, step = plan[plan.indexOf(OnboardingStep.MODE) + 1])
+        }
+    }.also { if (mode == AppMode.LAUNCHER) refreshHealth() }
+
+    fun setMomentsOn(on: Boolean) = draft.update { it.copy(momentsOn = on) }
+
     /** Advances; on the permissions step this is also "skip". Blocked on a blank name. */
     fun next() = draft.update { d ->
+        val plan = d.plan
         when (d.step) {
-            OnboardingStep.NAME -> if (d.name.isBlank()) d else d.copy(step = OnboardingStep.WAKE)
-            OnboardingStep.WAKE -> d.copy(step = OnboardingStep.BEDTIME)
-            OnboardingStep.BEDTIME -> d.copy(step = OnboardingStep.WATER)
-            OnboardingStep.WATER -> d.copy(step = OnboardingStep.APPS)
-            OnboardingStep.APPS -> {
-                val queue = PermissionPlan.remaining(if (d.healthGranted) d.granted + PermissionStep.HEALTH_CONNECT else d.granted)
-                if (queue.isEmpty()) d.copy(step = OnboardingStep.DONE, queue = queue)
-                else d.copy(step = OnboardingStep.PERMISSIONS, queue = queue, queueIndex = 0)
-            }
+            OnboardingStep.MODE -> d // only chooseMode leaves it
             OnboardingStep.PERMISSIONS ->
                 if (d.queueIndex + 1 < d.queue.size) d.copy(queueIndex = d.queueIndex + 1)
                 else d.copy(step = OnboardingStep.DONE)
             OnboardingStep.DONE -> d
+            else -> {
+                if (d.step == OnboardingStep.NAME && d.name.isBlank()) return@update d
+                val target = plan.getOrNull(plan.indexOf(d.step) + 1) ?: return@update d
+                if (target == OnboardingStep.PERMISSIONS) {
+                    val queue = PermissionPlan.forMode(d.mode, if (d.healthGranted) d.granted + PermissionStep.HEALTH_CONNECT else d.granted)
+                    if (queue.isEmpty()) d.copy(step = OnboardingStep.DONE, queue = queue)
+                    else d.copy(step = OnboardingStep.PERMISSIONS, queue = queue, queueIndex = 0)
+                } else d.copy(step = target)
+            }
         }
     }
 
-    fun back() = draft.update { d ->
+    /** BACK at the first launcher-setup step: cancel and stay Moments only. */
+    fun back() {
+        val d = draft.value
+        if (d.launcherOnly && d.step == d.plan.first()) {
+            setupStarted = false
+            viewModelScope.launch { repo.tryUpdate { it.copy(appMode = AppMode.MOMENTS_ONLY) } }
+            return
+        }
+        backStep()
+    }
+
+    private fun backStep() = draft.update { d ->
+        val plan = d.plan
+        val before = plan.getOrNull(plan.indexOf(OnboardingStep.PERMISSIONS) - 1) ?: return@update d
         when (d.step) {
-            OnboardingStep.NAME -> d
-            OnboardingStep.WAKE -> d.copy(step = OnboardingStep.NAME)
-            OnboardingStep.BEDTIME -> d.copy(step = OnboardingStep.WAKE)
-            OnboardingStep.WATER -> d.copy(step = OnboardingStep.BEDTIME)
-            OnboardingStep.APPS -> d.copy(step = OnboardingStep.WATER)
             OnboardingStep.PERMISSIONS ->
-                if (d.queueIndex > 0) d.copy(queueIndex = d.queueIndex - 1) else d.copy(step = OnboardingStep.APPS)
+                if (d.queueIndex > 0) d.copy(queueIndex = d.queueIndex - 1) else d.copy(step = before)
             OnboardingStep.DONE ->
-                if (d.queue.isEmpty()) d.copy(step = OnboardingStep.APPS)
+                if (d.queue.isEmpty()) d.copy(step = before)
                 else d.copy(step = OnboardingStep.PERMISSIONS, queueIndex = d.queue.size - 1)
+            else -> plan.getOrNull(plan.indexOf(d.step) - 1)?.let { d.copy(step = it) } ?: d
         }
     }
 
@@ -184,17 +248,36 @@ class OnboardingViewModel(
     /** The only write: one atomic settings update. Does nothing before the DONE step. */
     fun finish() {
         val d = draft.value
-        if (finishing || loaded.value == null || d.step != OnboardingStep.DONE || d.name.isBlank()) return
+        if (finishing || (loaded.value == null && d.mode == AppMode.LAUNCHER) || d.step != OnboardingStep.DONE || d.name.isBlank()) return
         finishing = true
         viewModelScope.launch {
             val saved = repo.tryUpdate {
-                it.copy(
-                    name = d.name.trim(),
-                    schedule = SleepSchedule(bedtime = d.bedtime, wake = d.wake),
-                    waterIntervalHours = d.water,
-                    allowedPackages = d.ticked,
-                    onboardingDone = true,
-                )
+                when {
+                    // Moments only: no schedule, apps or permissions of the launcher; they run if the owner switches later.
+                    d.mode == AppMode.MOMENTS_ONLY -> it.copy(
+                        name = d.name.trim(),
+                        appMode = AppMode.MOMENTS_ONLY,
+                        momentsEnabled = d.momentsOn,
+                        launcherSetupPending = true,
+                        onboardingDone = true,
+                    )
+                    d.launcherOnly -> it.copy(
+                        schedule = SleepSchedule(bedtime = d.bedtime, wake = d.wake),
+                        waterIntervalHours = d.water,
+                        allowedPackages = d.ticked,
+                        appMode = AppMode.LAUNCHER,
+                        launcherSetupPending = false,
+                    )
+                    else -> it.copy(
+                        name = d.name.trim(),
+                        schedule = SleepSchedule(bedtime = d.bedtime, wake = d.wake),
+                        waterIntervalHours = d.water,
+                        allowedPackages = d.ticked,
+                        appMode = AppMode.LAUNCHER,
+                        launcherSetupPending = false,
+                        onboardingDone = true,
+                    )
+                }
             }
             // On failure stay on DONE with a message; FINISH may be pressed again.
             draft.update { it.copy(saveFailed = !saved) }

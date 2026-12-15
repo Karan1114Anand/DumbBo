@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moments_widget_description">Latest Moment from a friend, as a polaroid. Tap POST to share yours.</string>
+    <string name="clock_widget_description">Dot clock, date and the day timeline, as on the DumbBo Home page.</string>
+    <string name="steps_widget_description">Today\'s steps as twelve dots, as on the DumbBo Home page.</string>
+    <string name="mood_widget_description">The Pikachu mood box. Tap to check in.</string>
+    <string name="walkman_widget_description">The Walkman cassette with the now-playing title and art.</string>
+    <string name="photo_widget_description">Your photo box from the DumbBo Home page.</string>
+</resources>

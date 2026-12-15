@@ -27,6 +27,13 @@ class MoodWaterScheduler(private val context: Context) {
         set(MoodWaterKind.WATER, nextWaterAt(settings, pending, now))
     }
 
+    /** Moments-only mode: no mood or water alarm may stay armed. */
+    @Synchronized
+    fun cancelAll() {
+        set(MoodWaterKind.MOOD, null)
+        set(MoodWaterKind.WATER, null)
+    }
+
     @Synchronized
     fun scheduleRetry(kind: MoodWaterKind, atMs: Long) = set(kind, atMs)
 

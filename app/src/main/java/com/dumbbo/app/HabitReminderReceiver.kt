@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import com.dumbbo.MainActivity
 import com.dumbbo.R
+import com.dumbbo.data.launcherFeaturesEnabled
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,8 +30,14 @@ class HabitReminderReceiver : BroadcastReceiver() {
             try {
                 withTimeout(TIMEOUT_MS) {
                     val settings = app.settings.settings.first()
-                    val habits = app.habitStore.habits.first()
                     val now = java.time.ZonedDateTime.now(app.clock)
+                    // Moments only: a leftover alarm must neither notify nor stay armed.
+                    if (!launcherFeaturesEnabled(settings)) {
+                        app.reminderScheduler.rearmAll(emptyList(), settings, now)
+                        rearmed = true
+                        return@withTimeout
+                    }
+                    val habits = app.habitStore.habits.first()
                     val habit = habits.firstOrNull { it.id == id }
                     if (habit != null && HabitReminderScheduler.shouldPost(habit, now, settings.schedule)) {
                         runCatching { post(context, habit.id, habit.name) }

@@ -57,6 +57,7 @@ import com.dumbbo.domain.DockItem
 import com.dumbbo.domain.FocusState
 import com.dumbbo.domain.FocusTransitions
 import com.dumbbo.domain.Presence
+import com.dumbbo.domain.TimelineGeometry
 import com.dumbbo.ui.habits.HabitsSection
 import com.dumbbo.ui.theme.LocalPalette
 import com.dumbbo.ui.walkman.MiniCassette
@@ -67,7 +68,7 @@ import java.util.Locale
 private val TIME = DateTimeFormatter.ofPattern("HH:mm")
 private val DATE = DateTimeFormatter.ofPattern("EEE, d MMM", Locale.ENGLISH)
 
-const val HOME_PAGES = 2
+const val HOME_PAGES = 3
 
 @Composable
 fun HomeScreen(
@@ -86,6 +87,7 @@ fun HomeScreen(
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     onSeekBy: (Long) -> Unit,
+    onSeekToFraction: (Float) -> Unit,
     onOpenSpotify: (() -> Unit)?,
     onOpenAccessSettings: () -> Unit,
     onToggleHabitToday: (String) -> Unit,
@@ -94,6 +96,10 @@ fun HomeScreen(
     onOpenMood: () -> Unit = {},
     moodScore: Double? = null,
     onLaunchUpi: (AppEntry) -> Unit = {},
+    /** NEW dot on the rail's Moments icon. */
+    momentsNew: Boolean = false,
+    /** Content of page 3 (Moments); gets true while that page is the one showing. */
+    momentsPage: @Composable (active: Boolean, header: @Composable () -> Unit) -> Unit = { _, _ -> },
 ) {
     var habitsOpen by rememberSaveable { mutableStateOf(false) }
     androidx.activity.compose.BackHandler(habitsOpen) { habitsOpen = false }
@@ -101,16 +107,21 @@ fun HomeScreen(
     val photoStore = remember(ctx) { com.dumbbo.data.PhotoStore(ctx) }
     val scope = rememberCoroutineScope()
     val onOpenWalkman: () -> Unit = { scope.launch { pagerState.animateScrollToPage(1) } }
+    val onOpenMoments: () -> Unit = { scope.launch { pagerState.animateScrollToPage(2) } }
     Box(Modifier.fillMaxSize().background(LocalPalette.current.background)) {
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp)) {
         HorizontalPager(pagerState, Modifier.fillMaxWidth().weight(1f)) { page ->
             when (page) {
                 0 -> ClockPage(
                     state, art, onOpenSettings, onRequestStepsPermission, onOpenWalkman,
-                    onOpenMood, moodScore, photoStore, { habitsOpen = true }, onLaunchUpi,
+                    onOpenMood, moodScore, photoStore, { habitsOpen = true }, onOpenMoments, momentsNew,
+                )
+                2 -> momentsPage(
+                    pagerState.currentPage == 2,
+                    { ClockHeader(state) },
                 )
                 else -> WalkmanPage(
-                    state, art, { ClockHeader(state) }, onPlayPause, onNext, onPrevious, onSeekBy,
+                    state, art, { ClockHeader(state) }, onPlayPause, onNext, onPrevious, onSeekBy, onSeekToFraction,
                     onOpenSpotify, onOpenAccessSettings, onRequestStepsPermission,
                 )
             }
@@ -159,7 +170,8 @@ private fun ClockPage(
     moodScore: Double?,
     photoStore: com.dumbbo.data.PhotoStore,
     onOpenHabits: () -> Unit,
-    onLaunchUpi: (AppEntry) -> Unit,
+    onOpenMoments: () -> Unit,
+    momentsNew: Boolean,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize().combinedClickable(onClick = {}, onLongClick = onOpenSettings)) {
         val density = LocalDensity.current
@@ -174,17 +186,26 @@ private fun ClockPage(
             ) {
                 ClockHeader(state)
                 Spacer(Modifier.height(12.dp))
-                DayTimeline(state.timeline, state.reminderDots)
+                DayTimeline(state.timeline, state.reminderDots, TimelineGeometry.fillStyle(state.presence))
                 Spacer(Modifier.height(12.dp))
                 StepsRow(state.steps, state.stepGoal, onRequestStepsPermission)
             }
             Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth().height(rowHeight), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SideRail(art, onOpenHabits, onOpenWalkman, state.upiApp?.let { app -> { onLaunchUpi(app) } }, state.upiApp?.packageName)
-                // Two squares, one above the other, filling the width the rail leaves; the page scrolls if they don't fit.
-                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    MoodWidget(moodScore, state.moodPrompt, onOpenMood, Modifier.weight(1f).aspectRatio(1f))
-                    PhotoWidget(photoStore, Modifier.weight(1f).aspectRatio(1f))
+            // Rail and the two squares form one group: equal gaps left, between and right; the rail spans the squares' height.
+            BoxWithConstraints(Modifier.fillMaxWidth().height(rowHeight)) {
+                val railMin = 56.dp * 4 + 6.dp * 3
+                val square = minOf((rowHeight - 10.dp) / 2, maxWidth - 56.dp - 30.dp, 150.dp).coerceAtLeast(64.dp)
+                val groupH = maxOf(square * 2 + 10.dp, railMin)
+                Row(
+                    Modifier.fillMaxWidth().height(groupH).align(Alignment.Center),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SideRail(art, onOpenHabits, onOpenWalkman, onOpenMoments, momentsNew, Modifier.fillMaxHeight())
+                    Column(Modifier.width(square), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        MoodWidget(moodScore, state.moodPrompt, onOpenMood, Modifier.size(square))
+                        PhotoWidget(photoStore, Modifier.size(square))
+                    }
                 }
             }
         }

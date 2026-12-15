@@ -29,6 +29,12 @@ object ProgressMath {
         return if (known(n)) t.coerceIn(0L, n.durationMs) else t.coerceAtLeast(0L)
     }
 
+    /** Target position for a drag/tap on the bar at [fraction] (0..1) of the track; null when the length is unknown. */
+    fun seekToFraction(n: NowPlaying, fraction: Float): Long? {
+        if (!known(n) || fraction.isNaN()) return null
+        return (n.durationMs.toDouble() * fraction.coerceIn(0f, 1f)).toLong().coerceIn(0L, n.durationMs)
+    }
+
     fun clock(ms: Long): String {
         val s = ms.coerceAtLeast(0L) / 1000L
         val h = s / 3600

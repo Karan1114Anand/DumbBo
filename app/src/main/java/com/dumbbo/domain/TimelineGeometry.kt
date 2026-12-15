@@ -11,9 +11,15 @@ enum class SegmentKind { SLEEP, ELAPSED, REMAINING }
 /** Fractions of the day in 0f..1f, start < end. */
 data class Segment(val kind: SegmentKind, val start: Float, val end: Float)
 
+/** How the elapsed-time fill of the day bar is drawn: solid while Awake, dashed while Asleep. */
+enum class FillStyle { SOLID, DASHED }
+
 data class Timeline(val segments: List<Segment>, val now: Float)
 
 object TimelineGeometry {
+    /** The fill follows the CURRENT mode (resolved presence, manual choice included), never the schedule position. */
+    fun fillStyle(presence: Presence): FillStyle = if (presence == Presence.AWAKE) FillStyle.SOLID else FillStyle.DASHED
+
     /**
      * The day runs from local midnight to the next local midnight, measured in real elapsed time
      * (a 23 h or 25 h DST day is the full bar). Sleep is [bedtime, wake), crossing midnight when

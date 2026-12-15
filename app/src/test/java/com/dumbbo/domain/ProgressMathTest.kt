@@ -10,6 +10,15 @@ class ProgressMathTest {
         speed: Float = 1f, playing: Boolean = true,
     ) = NowPlaying("t", "a", dur, pos, at, speed, playing, true, true, true)
 
+    @Test fun seekToFraction_mapsAndClamps() {
+        assertEquals(30_000L, ProgressMath.seekToFraction(np(), 0.5f))
+        assertEquals(0L, ProgressMath.seekToFraction(np(), -3f))
+        assertEquals(60_000L, ProgressMath.seekToFraction(np(), 9f))
+    }
+    @Test fun seekToFraction_unknownDurationOrNaN_isNull() {
+        assertNull(ProgressMath.seekToFraction(np(dur = 0), 0.5f))
+        assertNull(ProgressMath.seekToFraction(np(), Float.NaN))
+    }
     @Test fun positionNow_playing_extrapolatesBySpeed() =
         assertEquals(15_000L, ProgressMath.positionNow(np(), 6_000))
     @Test fun positionNow_speed2x() =

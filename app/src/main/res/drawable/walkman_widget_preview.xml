@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Black and white preview for the widget picker (Paper palette). -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#DFCFA6" />
+            <stroke android:width="1dp" android:color="#2A2016" />
+        </shape>
+    </item>
+    <item android:left="8dp" android:top="8dp" android:right="8dp" android:bottom="8dp">
+        <shape android:shape="rectangle"><stroke android:width="1dp" android:color="#2A2016" /></shape>
+    </item>
+    <item android:left="40dp" android:top="16dp" android:right="40dp" android:bottom="40dp">
+        <shape android:shape="rectangle"><stroke android:width="1dp" android:color="#2A2016" /></shape>
+    </item>
+    <item android:left="60dp" android:top="50dp" android:right="60dp" android:bottom="12dp">
+        <shape android:shape="rectangle"><stroke android:width="1dp" android:color="#2A2016" /></shape>
+    </item>
+</layer-list>

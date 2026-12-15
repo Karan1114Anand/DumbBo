@@ -20,7 +20,7 @@ enum class AppTheme { PAPER, AMOLED }
 data class Palette(val background: Color, val ink: Color)
 
 fun paletteFor(theme: AppTheme): Palette = when (theme) {
-    AppTheme.PAPER -> Palette(Color(0xFFF4F1E8), Color.Black)
+    AppTheme.PAPER -> Palette(Color(0xFFDFCFA6), Color(0xFF2A2016))
     AppTheme.AMOLED -> Palette(Color.Black, Color.White)
 }
 

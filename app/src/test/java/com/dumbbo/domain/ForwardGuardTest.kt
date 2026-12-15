@@ -1,5 +1,6 @@
 package com.dumbbo.domain
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -29,5 +30,18 @@ class ForwardGuardTest {
 
     @Test fun longAfterLastForward_allows() {
         assertTrue(ForwardGuard.shouldForward(fwd, true, nowMillis = 60_000, lastForwardMillis = 10_000))
+    }
+
+    @Test fun decide_launch_whenAllowed() {
+        assertEquals(ForwardGuard.Decision.LAUNCH, ForwardGuard.decide(fwd, true, 10_000, null))
+    }
+
+    @Test fun decide_duplicateInsideDebounce_isAlreadyForwarded() {
+        assertEquals(ForwardGuard.Decision.ALREADY_FORWARDED, ForwardGuard.decide(fwd, true, 10_100, 10_000))
+    }
+
+    @Test fun decide_noNotification_orStay_isStay() {
+        assertEquals(ForwardGuard.Decision.STAY, ForwardGuard.decide(fwd, false, 10_100, 10_000))
+        assertEquals(ForwardGuard.Decision.STAY, ForwardGuard.decide(HomeAction.STAY, true, 10_100, 10_000))
     }
 }

@@ -21,6 +21,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -78,18 +79,31 @@ private val RAIL_BOX = 56.dp
 
 /** Left column of small icons: habits, the playing art (opens the Walkman page) and Google search. */
 @Composable
-internal fun SideRail(art: Bitmap?, onHabits: () -> Unit, onWalkman: () -> Unit, onUpi: (() -> Unit)?, upiPackage: String? = null, modifier: Modifier = Modifier) {
+internal fun SideRail(art: Bitmap?, onHabits: () -> Unit, onWalkman: () -> Unit, onMoments: () -> Unit, momentsNew: Boolean, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    Column(modifier, verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+    Column(modifier, verticalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween) {
         RailBox("Habits", onHabits) { Text("●●●", fontSize = 12.sp, color = LocalPalette.current.ink, letterSpacing = 1.sp) }
         RailBox("Open Walkman", onWalkman) {
             if (art != null) Image(art.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             else Text("♪", fontSize = 22.sp, color = LocalPalette.current.ink)
         }
-        if (onUpi != null && upiPackage != null) RailBox("Pay with UPI app", onUpi) { AppIcon(upiPackage, Modifier.size(40.dp)) }
+        RailBox(if (momentsNew) "Moments, new" else "Moments", onMoments) { MomentsRailIcon(momentsNew) }
         RailBox("Google search", { openGoogle(context) }) {
             Text("G", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = LocalPalette.current.ink)
         }
+    }
+}
+
+/** Outlined-square content: a mono `M`, a tiny Pikachu (full colour) and a `●` while something is new. */
+@Composable
+internal fun MomentsRailIcon(isNew: Boolean) {
+    val ink = LocalPalette.current.ink
+    Box(Modifier.fillMaxSize()) {
+        Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
+            Text("M", fontFamily = com.dumbbo.ui.theme.MonoFont, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = ink)
+            Image(androidx.compose.ui.res.painterResource(com.dumbbo.R.drawable.pikachu), null, Modifier.size(20.dp), contentScale = ContentScale.Fit)
+        }
+        if (isNew) Text("●", fontSize = 9.sp, color = ink, modifier = Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 4.dp))
     }
 }
 
@@ -173,6 +187,7 @@ internal fun MoodWidget(score: Double?, prompt: Boolean, onClick: () -> Unit, mo
 @Composable
 internal fun PhotoWidget(store: PhotoStore, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
+    val ctx = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     var files by remember { mutableStateOf(store.list()) }
     var index by remember { mutableIntStateOf(0) }
@@ -180,6 +195,7 @@ internal fun PhotoWidget(store: PhotoStore, modifier: Modifier = Modifier) {
         if (uris.isNotEmpty()) scope.launch {
             files = withContext(Dispatchers.IO) { store.replace(uris) }
             index = 0
+            com.dumbbo.ui.widgets.WidgetRefresher.request(ctx, setOf(com.dumbbo.ui.widgets.WidgetKind.PHOTO))
         }
     }
     val pick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }

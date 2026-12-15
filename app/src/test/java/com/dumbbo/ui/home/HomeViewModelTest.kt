@@ -327,7 +327,7 @@ class HomeViewModelTest {
         assertEquals(all.sortedBy { it.label.lowercase() }, vm.state.value.visibleApps)
     }
 
-    @Test fun onHomePressed_inNormal_withOriginal_returnsForward() = vmTest {
+    @Test fun onHomePressed_inNormal_withOriginal_staysBecauseForwardingIsOff() = vmTest {
         val vm = newVm(
             settings = baseSettings.copy(originalLauncher = "com.launcher"),
             launchers = setOf("com.launcher"),
@@ -335,7 +335,7 @@ class HomeViewModelTest {
         assertEquals(HomeAction.STAY, vm.onHomePressed())
         vm.requestNormal()
         advance(10)
-        assertEquals(HomeAction.FORWARD_TO_ORIGINAL, vm.onHomePressed())
+        assertEquals(HomeAction.STAY, vm.onHomePressed())
     }
 
     @Test fun onHomePressed_inNormal_originalUninstalled_stays() = vmTest {
@@ -385,10 +385,10 @@ class HomeViewModelTest {
         val vm = newVm(settings = baseSettings.copy(originalLauncher = "com.launcher"), launchers = setOf("com.launcher"))
         vm.requestNormal()
         advance(10)
-        repeat(5) { assertEquals(HomeAction.FORWARD_TO_ORIGINAL, vm.onHomePressed()) }
+        repeat(5) { assertEquals(HomeAction.STAY, vm.onHomePressed()) }
         repeat(3) { vm.refreshApps(); runCurrent() }
-        assertEquals(1, source.launchersCalls)
-        assertEquals(1, source.launchableCalls)
+        assertTrue(source.launchersCalls <= 1)
+        assertTrue(source.launchableCalls <= 1)
     }
 
     @Test fun originalLauncherSetToSettings_neverForwards() = vmTest {

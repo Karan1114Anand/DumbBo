@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
+import com.dumbbo.domain.AppMode
 import com.dumbbo.domain.ManualPresence
 import com.dumbbo.domain.Presence
 import com.dumbbo.domain.SleepSchedule
@@ -35,7 +36,24 @@ data class Settings(
     val stepGoal: Int,
     /** Package of the chosen primary UPI app, shown on Home; null = none. */
     val upiPackage: String? = null,
+    /** Moments opt-in: no sign-up, sync or network use until the owner turns it on. */
+    val momentsEnabled: Boolean = false,
+    /** LAUNCHER (default; existing owners) or MOMENTS_ONLY (no launcher features at all). */
+    val appMode: AppMode = AppMode.LAUNCHER,
+    /** Widget shows the photo; false = only `NICKNAME · NEW` text. */
+    val widgetShowPhoto: Boolean = true,
+    /** Daily random reminder to post a Moment. */
+    val momentsNudge: Boolean = true,
+    /** Set by a Moments-only first run: the launcher steps (Home role, apps...) still have to run after a switch. */
+    val launcherSetupPending: Boolean = false,
+    /** Epoch day of the last nudge notification; null = never. */
+    val lastNudgeDay: Long? = null,
+    /** Epoch day of the last Moment this phone posted; null = never. */
+    val lastPostDay: Long? = null,
 )
+
+/** The gate for every launcher-only receiver, scheduler and worker. Moments-only (or a launcher not yet set up) runs none of them. */
+fun launcherFeaturesEnabled(s: Settings): Boolean = s.appMode == AppMode.LAUNCHER && !s.launcherSetupPending
 
 val DEFAULT_SETTINGS = Settings(
     name = "",
@@ -64,6 +82,8 @@ interface SettingsRepository {
 
     /** May throw IOException when the store cannot be written; callers use [tryUpdate]. */
     suspend fun update(transform: (Settings) -> Settings)
+
+    suspend fun setMomentsEnabled(enabled: Boolean) = update { it.copy(momentsEnabled = enabled) }
 }
 
 /** [SettingsRepository.update] that reports a failed write (IOException) as false instead of throwing. */
@@ -99,6 +119,13 @@ class DataStoreSettingsRepository(private val store: DataStore<Preferences>) : S
         val onboardingDone = booleanPreferencesKey("onboarding_done")
         val stepGoal = intPreferencesKey("step_goal")
         val upi = stringPreferencesKey("upi_package")
+        val momentsEnabled = booleanPreferencesKey("moments_enabled")
+        val appMode = stringPreferencesKey("app_mode")
+        val widgetShowPhoto = booleanPreferencesKey("widget_show_photo")
+        val momentsNudge = booleanPreferencesKey("moments_nudge")
+        val launcherSetupPending = booleanPreferencesKey("launcher_setup_pending")
+        val lastNudgeDay = longPreferencesKey("last_nudge_day")
+        val lastPostDay = longPreferencesKey("last_post_day")
     }
 
     override val settings: Flow<Settings> = store.data
@@ -129,6 +156,13 @@ class DataStoreSettingsRepository(private val store: DataStore<Preferences>) : S
             prefs[Keys.onboardingDone] = s.onboardingDone
             prefs[Keys.stepGoal] = s.stepGoal
             if (s.upiPackage == null) prefs.remove(Keys.upi) else prefs[Keys.upi] = s.upiPackage
+            prefs[Keys.momentsEnabled] = s.momentsEnabled
+            prefs[Keys.appMode] = s.appMode.name
+            prefs[Keys.widgetShowPhoto] = s.widgetShowPhoto
+            prefs[Keys.momentsNudge] = s.momentsNudge
+            prefs[Keys.launcherSetupPending] = s.launcherSetupPending
+            if (s.lastNudgeDay == null) prefs.remove(Keys.lastNudgeDay) else prefs[Keys.lastNudgeDay] = s.lastNudgeDay
+            if (s.lastPostDay == null) prefs.remove(Keys.lastPostDay) else prefs[Keys.lastPostDay] = s.lastPostDay
         }
     }
 
@@ -148,6 +182,13 @@ class DataStoreSettingsRepository(private val store: DataStore<Preferences>) : S
             onboardingDone = this[Keys.onboardingDone] ?: d.onboardingDone,
             stepGoal = this[Keys.stepGoal]?.takeIf { it in 1_000..50_000 } ?: d.stepGoal,
             upiPackage = this[Keys.upi],
+            momentsEnabled = this[Keys.momentsEnabled] ?: d.momentsEnabled,
+            appMode = this[Keys.appMode]?.let { v -> AppMode.values().firstOrNull { it.name == v } } ?: d.appMode,
+            widgetShowPhoto = this[Keys.widgetShowPhoto] ?: d.widgetShowPhoto,
+            momentsNudge = this[Keys.momentsNudge] ?: d.momentsNudge,
+            launcherSetupPending = this[Keys.launcherSetupPending] ?: d.launcherSetupPending,
+            lastNudgeDay = this[Keys.lastNudgeDay],
+            lastPostDay = this[Keys.lastPostDay],
         )
     }
 

@@ -548,6 +548,13 @@ class HomeViewModel(
         media.seekTo(ProgressMath.seekTarget(np, elapsedRealtimeMs(), deltaMs))
     }
 
+    /** Seeks to a point on the progress bar (0..1); ignored unless the session allows seeking and the length is known. */
+    fun onSeekToFraction(fraction: Float) = safely {
+        val np = (media.state.value as? WalkmanState.Active)?.nowPlaying ?: return@safely
+        if (!np.canSeek) return@safely
+        ProgressMath.seekToFraction(np, fraction)?.let { media.seekTo(it) }
+    }
+
     private inline fun safely(block: () -> Unit) {
         try {
             block()
@@ -635,8 +642,8 @@ class HomeViewModel(
     }
 
     /** Uses the cached launcher list: no package-manager work on a Home press. */
-    fun onHomePressed(): HomeAction =
-        HomeRouter.onHomePressed(focus.state.value, latestSettings.value.originalLauncher, apps.value.launcherPackages)
+    fun onHomePressed(widgetSession: Boolean = false): HomeAction =
+        HomeRouter.onHomePressed(focus.state.value, latestSettings.value.originalLauncher, apps.value.launcherPackages, widgetSession)
 
     /** The configured original launcher package, or null. */
     fun originalLauncher(): String? = latestSettings.value.originalLauncher
@@ -649,7 +656,8 @@ class HomeViewModel(
         // Until onboarding writes the allowed list, fall back to the default matches.
         val allowed = if (s.onboardingDone) s.allowedPackages else a.defaults
         val visible = AppVisibility.visible(a.all, allowed, mode, presence, a.essentials, a.sms)
-        return HomeApps(visible, Dock.pick(visible, a.essentials.phone, a.camera), a.all.firstOrNull { it.packageName == s.upiPackage })
+        val upi = a.all.firstOrNull { it.packageName == s.upiPackage }
+        return HomeApps(visible, Dock.pick(visible, a.essentials.phone, a.camera, upi), upi)
     }
 
     private fun build(now: ZonedDateTime, f: FocusState, p: Presence, h: HomeApps, s: Settings) =

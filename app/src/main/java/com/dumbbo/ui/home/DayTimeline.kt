@@ -23,7 +23,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.dumbbo.domain.SegmentKind
+import com.dumbbo.domain.FillStyle
 import com.dumbbo.domain.Timeline
 import com.dumbbo.ui.theme.LocalPalette
 import com.dumbbo.ui.theme.MonoFont
@@ -42,7 +42,7 @@ internal fun pillLeft(now: Float, width: Dp, pill: Dp): Dp =
     (width * now.coerceIn(0f, 1f) - pill / 2).coerceIn(0.dp, (width - pill).coerceAtLeast(0.dp))
 
 @Composable
-fun DayTimeline(timeline: Timeline, reminderDots: List<Float> = emptyList(), modifier: Modifier = Modifier) {
+fun DayTimeline(timeline: Timeline, reminderDots: List<Float> = emptyList(), fill: FillStyle = FillStyle.SOLID, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
     BoxWithConstraints(
         modifier.fillMaxWidth().height(TOTAL_HEIGHT).semantics { contentDescription = "Day timeline" },
@@ -52,19 +52,16 @@ fun DayTimeline(timeline: Timeline, reminderDots: List<Float> = emptyList(), mod
             val top = BAR_TOP.toPx()
             val h = BAR_HEIGHT.toPx()
             val line = 1.dp.toPx()
-            for (s in timeline.segments) {
-                val x0 = w * s.start
-                val x1 = w * s.end
-                when (s.kind) {
-                    SegmentKind.ELAPSED -> drawRect(p.ink, Offset(x0, top), Size(x1 - x0, h))
-                    SegmentKind.REMAINING -> Unit
-                    SegmentKind.SLEEP -> clipRect(x0, top, x1, top + h) {
-                        val step = 4.dp.toPx()
-                        var x = x0 - h
-                        while (x < x1) {
-                            drawLine(p.ink, Offset(x, top + h), Offset(x + h, top), strokeWidth = line)
-                            x += step
-                        }
+            // Progress fill from midnight to now; its style is the current mode, not the schedule.
+            val x1 = w * timeline.now.coerceIn(0f, 1f)
+            when (fill) {
+                FillStyle.SOLID -> drawRect(p.ink, Offset(0f, top), Size(x1, h))
+                FillStyle.DASHED -> clipRect(0f, top, x1, top + h) {
+                    val step = 4.dp.toPx()
+                    var x = -h
+                    while (x < x1) {
+                        drawLine(p.ink, Offset(x, top + h), Offset(x + h, top), strokeWidth = line)
+                        x += step
                     }
                 }
             }

@@ -7,7 +7,7 @@ import org.junit.Test
 class PaletteTest {
     @Test
     fun paper_isCreamOnBlack() {
-        assertEquals(Palette(Color(0xFFF4F1E8), Color.Black), paletteFor(AppTheme.PAPER))
+        assertEquals(Palette(Color(0xFFDFCFA6), Color(0xFF2A2016)), paletteFor(AppTheme.PAPER))
     }
 
     @Test
@@ -17,7 +17,7 @@ class PaletteTest {
 
     @Test
     fun unloadedTheme_usesPaperBackground() {
-        assertEquals(Color(0xFFF4F1E8), backgroundFor(null))
+        assertEquals(Color(0xFFDFCFA6), backgroundFor(null))
     }
 
     @Test

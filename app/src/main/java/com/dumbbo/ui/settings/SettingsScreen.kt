@@ -38,7 +38,14 @@ import java.util.Locale
 
 /** [state] is null until the stored settings have loaded; only the header shows until then. */
 @Composable
-fun SettingsScreen(state: SettingsUiState?, vm: SettingsViewModel, onBack: () -> Unit) {
+fun SettingsScreen(
+    state: SettingsUiState?,
+    vm: SettingsViewModel,
+    onBack: () -> Unit,
+    /** False when this build has no Moments backend: the MOMENTS section is hidden. */
+    momentsConfigured: Boolean = false,
+    onResetIdentity: () -> Unit = {},
+) {
     val ink = LocalPalette.current.ink
     Column(
         Modifier.fillMaxSize().background(LocalPalette.current.background).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
@@ -49,12 +56,12 @@ fun SettingsScreen(state: SettingsUiState?, vm: SettingsViewModel, onBack: () ->
             color = ink,
             modifier = Modifier.clickable(role = Role.Button, onClick = onBack).padding(vertical = 4.dp),
         )
-        if (state != null) SettingsBody(state, vm)
+        if (state != null) SettingsBody(state, vm, momentsConfigured, onResetIdentity)
     }
 }
 
 @Composable
-private fun SettingsBody(state: SettingsUiState, vm: SettingsViewModel) {
+private fun SettingsBody(state: SettingsUiState, vm: SettingsViewModel, momentsConfigured: Boolean, onResetIdentity: () -> Unit) {
     val ink = LocalPalette.current.ink
     val s = state.settings
     Column {
@@ -132,6 +139,41 @@ private fun SettingsBody(state: SettingsUiState, vm: SettingsViewModel) {
             state.launchers.forEach { l ->
                 RadioRow(l.label, s.originalLauncher == l.packageName, secondary = l.packageName) {
                     vm.setOriginalLauncher(l.packageName)
+                }
+            }
+        }
+
+        if (momentsConfigured) Section("MOMENTS") {
+            CheckRow(if (s.momentsEnabled) "MOMENTS: ON" else "MOMENTS: OFF", s.momentsEnabled) { vm.setMomentsEnabled(!s.momentsEnabled) }
+            CheckRow("SHOW PHOTO ON WIDGET", s.widgetShowPhoto) { vm.setWidgetShowPhoto(!s.widgetShowPhoto) }
+            CheckRow("DAILY MOMENT REMINDER", s.momentsNudge) { vm.setMomentsNudge(!s.momentsNudge) }
+            Spacer(Modifier.height(8.dp))
+            var confirm by rememberSaveable { mutableStateOf(false) }
+            if (!confirm) {
+                Chip("RESET IDENTITY", selected = false, onClick = { confirm = true })
+            } else {
+                Text("RESET IDENTITY? FRIENDS AND PHOTOS GO.", style = MaterialTheme.typography.labelMedium, color = ink)
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Chip("YES", selected = false, onClick = { confirm = false; onResetIdentity() })
+                    Chip("NO", selected = false, onClick = { confirm = false })
+                }
+            }
+        }
+
+        Section("MODE") {
+            var confirmMode by rememberSaveable { mutableStateOf(false) }
+            if (!confirmMode) {
+                Chip("MOMENTS ONLY", selected = false, onClick = { confirmMode = true })
+            } else {
+                Text(
+                    "MOMENTS ONLY? HOME, APPS, STEPS, MOOD, WATER AND HABITS STOP. FRIENDS AND MOMENTS STAY. If DumbBo is your Home app, Home will open your original launcher.",
+                    style = MaterialTheme.typography.labelMedium, color = ink,
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Chip("YES", selected = false, onClick = { confirmMode = false; vm.setAppMode(com.dumbbo.domain.AppMode.MOMENTS_ONLY) })
+                    Chip("NO", selected = false, onClick = { confirmMode = false })
                 }
             }
         }

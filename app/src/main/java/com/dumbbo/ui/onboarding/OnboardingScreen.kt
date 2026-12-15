@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.dumbbo.domain.AppMode
 import com.dumbbo.ui.settings.CheckRow
 import com.dumbbo.ui.settings.ScheduleNote
 import com.dumbbo.ui.settings.StepButton
@@ -65,17 +66,37 @@ fun currentGranted(context: Context): Set<PermissionStep> {
         false
     }
     if (listenerAccess) out += PermissionStep.NOTIFICATION_ACCESS
+    if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) out += PermissionStep.CAMERA
     return out
 }
 
 @Composable
-fun OnboardingScreen(state: OnboardingUiState, vm: OnboardingViewModel, onRequestHealth: () -> Unit = {}) {
+fun OnboardingScreen(
+    state: OnboardingUiState,
+    vm: OnboardingViewModel,
+    onRequestHealth: () -> Unit = {},
+    /** False when this build has no Moments backend: the Moments-only path says so instead of promising a feature. */
+    momentsConfigured: Boolean = true,
+) {
     val ink = LocalPalette.current.ink
     Column(Modifier.fillMaxSize().background(LocalPalette.current.background).padding(horizontal = 20.dp, vertical = 16.dp)) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
             if (state.loading && state.step == OnboardingStep.APPS) {
                 Question("WHICH APPS STAY AVAILABLE?") { Body("LOADING APPS...") }
             } else when (state.step) {
+                OnboardingStep.MODE -> Question("HOW WILL YOU USE DUMBBO?") {
+                    Body("As your launcher: Home, apps, steps, mood, water, habits and Moments. Or only for Moments with friends. You can switch later in Settings.")
+                    Spacer(Modifier.height(16.dp))
+                    Action("USE AS LAUNCHER", Modifier.fillMaxWidth(), filled = true) { vm.chooseMode(AppMode.LAUNCHER) }
+                    Spacer(Modifier.height(12.dp))
+                    Action("MOMENTS ONLY", Modifier.fillMaxWidth()) { vm.chooseMode(AppMode.MOMENTS_ONLY) }
+                }
+                OnboardingStep.MOMENTS -> Question("MOMENTS") {
+                    Body("Share a selfie and a rear photo with close friends. Photos are encrypted so only your friends can open them. Needs internet and camera.")
+                    Spacer(Modifier.height(8.dp))
+                    if (momentsConfigured) CheckRow(if (state.momentsOn) "TURN ON MOMENTS: YES" else "TURN ON MOMENTS: NO", state.momentsOn) { vm.setMomentsOn(!state.momentsOn) }
+                    else Body("MOMENTS IS NOT SET UP IN THIS BUILD.")
+                }
                 OnboardingStep.NAME -> NameStep(state.name, vm::setName)
                 OnboardingStep.WAKE -> Question("WHEN DO YOU WAKE UP?") {
                     TimeStepperRow("WAKE", state.wake, vm::stepWakeHours, vm::stepWakeMinutes)
@@ -101,7 +122,7 @@ fun OnboardingScreen(state: OnboardingUiState, vm: OnboardingViewModel, onReques
                 }
                 OnboardingStep.PERMISSIONS -> state.permission?.let { PermissionStepContent(it, state, vm, onRequestHealth) }
                 OnboardingStep.DONE -> Question("ALL SET") {
-                    Body("DumbBo is ready${if (state.name.isBlank()) "" else ", ${state.name.trim()}"}.")
+                    Body("${if (state.mode == AppMode.MOMENTS_ONLY) "Moments" else "DumbBo"} is ready${if (state.name.isBlank()) "" else ", ${state.name.trim()}"}.")
                     if (state.saveFailed) {
                         Spacer(Modifier.height(12.dp))
                         Body("COULD NOT SAVE. PRESS FINISH TO TRY AGAIN.")
@@ -111,10 +132,11 @@ fun OnboardingScreen(state: OnboardingUiState, vm: OnboardingViewModel, onReques
         }
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (state.step != OnboardingStep.NAME) {
+            if (state.canBack) {
                 Action("BACK", Modifier.weight(1f), onClick = vm::back)
             }
             when (state.step) {
+                OnboardingStep.MODE -> Unit // the two choices above are the way forward
                 OnboardingStep.DONE -> Action("FINISH", Modifier.weight(1f), enabled = !state.loading, filled = true, onClick = vm::finish)
                 OnboardingStep.PERMISSIONS -> Action("SKIP", Modifier.weight(1f), onClick = vm::next)
                 else -> Action("NEXT", Modifier.weight(1f), enabled = state.canNext && !(state.loading && state.step == OnboardingStep.APPS), filled = true, onClick = vm::next)
@@ -153,9 +175,11 @@ private fun PermissionStepContent(step: PermissionStep, state: OnboardingUiState
     val refresh = { vm.setGranted(currentGranted(context)) }
     val roleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { refresh() }
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh() }
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh() }
     val granted = step in state.granted
     var roleUnavailable by rememberSaveable { mutableStateOf(false) }
     var requestedNotif by rememberSaveable { mutableStateOf(false) }
+    var requestedCamera by rememberSaveable { mutableStateOf(false) }
     when (step) {
         PermissionStep.HOME_ROLE -> Question("HOME BUTTON") {
             Body("Make DumbBo your Home app so the Home button opens it")
@@ -180,10 +204,29 @@ private fun PermissionStepContent(step: PermissionStep, state: OnboardingUiState
                 }
             }
         }
+        PermissionStep.CAMERA -> Question("CAMERA") {
+            Body("Moments takes a selfie and a rear photo. The camera is only used while you post. This is optional: you can allow it later.")
+            Spacer(Modifier.height(16.dp))
+            if (granted) Body("GRANTED") else Action("ALLOW CAMERA", Modifier.fillMaxWidth()) {
+                val rationale = context.findActivity()?.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA) == true
+                if (!requestedCamera || rationale) {
+                    requestedCamera = true
+                    cameraLauncher.launch(Manifest.permission.CAMERA)
+                } else {
+                    context.startActivity(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).setData(android.net.Uri.fromParts("package", context.packageName, null)),
+                    )
+                }
+            }
+        }
         PermissionStep.NOTIFICATIONS -> Question("NOTIFICATIONS") {
-            Body("Needed for the Back to Simple control while in Normal mode")
-            Spacer(Modifier.height(8.dp))
-            Body("Without it, Normal mode cannot hand over to your old launcher, so DumbBo will stay on screen.")
+            if (state.mode == AppMode.MOMENTS_ONLY) {
+                Body("Needed for new-Moment alerts and the optional daily reminder. Optional: you can allow it later.")
+            } else {
+                Body("Needed for the Back to Simple control while in Normal mode")
+                Spacer(Modifier.height(8.dp))
+                Body("Without it, Normal mode cannot hand over to your old launcher, so DumbBo will stay on screen.")
+            }
             Spacer(Modifier.height(16.dp))
             if (granted) Body("GRANTED") else Action("ALLOW NOTIFICATIONS", Modifier.fillMaxWidth()) {
                 val held = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==

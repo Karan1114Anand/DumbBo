@@ -12,6 +12,7 @@ import android.content.pm.PackageManager
 import com.dumbbo.MainActivity
 import com.dumbbo.R
 import com.dumbbo.data.Pending
+import com.dumbbo.data.launcherFeaturesEnabled
 import com.dumbbo.data.Settings
 import com.dumbbo.domain.CheckInPlanner
 import com.dumbbo.domain.Presence
@@ -34,8 +35,15 @@ class MoodWaterReceiver : BroadcastReceiver() {
             var rearmed = false
             try {
                 withTimeout(TIMEOUT_MS) {
+                    val gate = app.settings.settings.first()
+                    if (!launcherFeaturesEnabled(gate)) {
+                        // Moments only: a leftover alarm must neither notify nor stay armed.
+                        app.moodWaterScheduler.cancelAll()
+                        rearmed = true
+                        return@withTimeout
+                    }
                     if (kind != null) {
-                        val settings = app.settings.settings.first()
+                        val settings = gate
                         val now = ZonedDateTime.now(app.clock)
                         if (shouldFire(kind, settings, app.pendingStore.state.first(), now)) {
                             app.pendingStore.update {

@@ -54,3 +54,28 @@ class DockTest {
         assertEquals(emptyList<DockItem>(), Dock.pick(listOf(wa).drop(1), setOf("com.dialer"), setOf("com.vendor.cam")))
     }
 }
+
+class DockUpiSlotTest {
+    private fun app(pkg: String) = AppEntry(pkg, pkg, "$pkg.Main")
+    private val dialer = app("com.dialer")
+    private val wa = app("com.whatsapp")
+    private val gpay = app("com.google.android.apps.nbu.paisa.user")
+    private val phonepe = app("com.phonepe.app")
+    private val cam = app("com.android.camera2")
+
+    @Test fun selectedUpiAppFillsTheUpiSlot_evenWhenNotVisible() {
+        val r = Dock.pick(listOf(cam, wa, gpay, dialer), setOf("com.dialer"), upiApp = phonepe)
+        assertEquals(listOf("phone", "whatsapp", "upi", "camera"), r.map { it.label })
+        assertEquals(phonepe, r[2].app)
+    }
+
+    @Test fun selectedUpiAppAddsSlotWhenNoUpiMatch() {
+        val r = Dock.pick(listOf(cam, wa, dialer), setOf("com.dialer"), upiApp = phonepe)
+        assertEquals(listOf("phone", "whatsapp", "upi", "camera"), r.map { it.label })
+    }
+
+    @Test fun noSelection_keepsExistingBehaviour() {
+        val r = Dock.pick(listOf(cam, wa, gpay, dialer), setOf("com.dialer"), upiApp = null)
+        assertEquals(gpay, r[2].app)
+    }
+}

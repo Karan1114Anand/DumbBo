@@ -1,9 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.health.READ_STEPS" />
+
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
 
     <queries>
         <intent>
@@ -90,6 +95,84 @@
         <receiver
             android:name=".app.MoodWaterReceiver"
             android:exported="false" />
+
+        <receiver
+            android:name=".app.MomentsNudgeReceiver"
+            android:exported="false" />
+
+        <!-- The widget host needs to deliver APPWIDGET_UPDATE; that is the only action, so exported="true" is required. -->
+        <receiver
+            android:name=".ui.moments.widget.MomentsWidgetProvider"
+            android:exported="true"
+            android:label="DumbBo Moments">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/moments_widget_info" />
+        </receiver>
+
+        <!-- Launcher-element widgets: same rule, the host delivers APPWIDGET_UPDATE (the clock tick alarm is an explicit intent). -->
+        <receiver
+            android:name=".ui.widgets.ClockWidgetProvider"
+            android:exported="true"
+            android:label="DumbBo Clock">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/clock_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".ui.widgets.StepsWidgetProvider"
+            android:exported="true"
+            android:label="DumbBo Steps">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/steps_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".ui.widgets.MoodBoxWidgetProvider"
+            android:exported="true"
+            android:label="DumbBo Mood">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/mood_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".ui.widgets.WalkmanWidgetProvider"
+            android:exported="true"
+            android:label="DumbBo Walkman">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/walkman_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".ui.widgets.PhotoBoxWidgetProvider"
+            android:exported="true"
+            android:label="DumbBo Photo">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/photo_widget_info" />
+        </receiver>
 
         <!-- System broadcasts only; exported="true" is what lets the system deliver them. -->
         <receiver

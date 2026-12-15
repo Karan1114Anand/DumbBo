@@ -24,6 +24,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -99,6 +106,7 @@ fun WalkmanPage(
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     onSeekBy: (Long) -> Unit,
+    onSeekToFraction: (Float) -> Unit,
     onOpenSpotify: (() -> Unit)?,
     onOpenAccessSettings: () -> Unit,
     onRequestStepsPermission: () -> Unit,
@@ -111,10 +119,15 @@ fun WalkmanPage(
                 if (showHeader) Box(Modifier.layoutId(ID_HEADER).padding(top = CLOCK_TOP_OFFSET)) { header() }
                 WalkmanFrame(Modifier.layoutId(ID_FRAME))
                 PanelTop(Modifier.layoutId(ID_TOP))
-                Cassette({ state.reelAngle }, Modifier.layoutId(ID_CASSETTE))
+                Cassette(
+                    { state.reelAngle },
+                    Modifier.layoutId(ID_CASSETTE).let { m ->
+                        if (onOpenSpotify != null) m.clickable(role = Role.Button, onClickLabel = "Open Spotify", onClick = onOpenSpotify) else m
+                    },
+                    art = art, label = cassetteLabel(state.walkman))
                 Column(Modifier.layoutId(ID_PLAYER)) {
                     when (val w = state.walkman) {
-                        is WalkmanState.Active -> ActiveBody(w.nowPlaying, art, state, onPlayPause, onNext, onPrevious, onSeekBy)
+                        is WalkmanState.Active -> ActiveBody(w.nowPlaying, art, state, onPlayPause, onNext, onPrevious, onSeekBy, onSeekToFraction)
                         else -> InactiveBody(w, onOpenSpotify, onOpenAccessSettings)
                     }
                 }
@@ -272,26 +285,12 @@ private fun ActiveBody(
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     onSeekBy: (Long) -> Unit,
+    onSeekToFraction: (Float) -> Unit,
 ) {
     val p = LocalPalette.current
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        AlbumArt(art, 64.dp, description = "Album art")
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                walkmanHeadline(WalkmanState.Active(np)),
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                color = p.ink,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (np.artist.isNotBlank()) {
-                Text(np.artist.trim().uppercase(), style = MaterialTheme.typography.labelMedium, color = p.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-        }
-    }
+    // Art and title/artist live on the cassette above (masked in its label, handwritten on its sticker).
     Spacer(Modifier.height(10.dp))
-    ProgressBar(state.progress)
+    ProgressBar(state.progress, np.canSeek, onSeekToFraction)
     Spacer(Modifier.height(2.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(state.positionText, style = MaterialTheme.typography.labelSmall, color = p.ink)
@@ -335,24 +334,53 @@ private fun ControlRow(np: NowPlaying, onPlayPause: () -> Unit, onNext: () -> Un
     }
 }
 
-/** 12.dp tall: a thin track, a heavier elapsed line and a round knob; a null [progress] is a dashed track, no knob. */
+/**
+ * A thin track, a heavier elapsed line and a round knob; a null [progress] is a dashed track, no knob.
+ * When [canSeek], a tap or a drag moves the knob under the finger and seeks once on release. 32.dp tall touch target.
+ */
 @Composable
-private fun ProgressBar(progress: Float?) {
+private fun ProgressBar(progress: Float?, canSeek: Boolean, onSeekToFraction: (Float) -> Unit) {
     val ink = LocalPalette.current.ink
-    Spacer(
-        Modifier.fillMaxWidth().height(12.dp)
-            .semantics { contentDescription = if (progress == null) "Progress unknown" else "Progress ${(progress * 100).toInt()} percent" }
+    var drag by remember { mutableStateOf<Float?>(null) }
+    val shown = drag ?: progress
+    val seekable = canSeek && progress != null
+    val currentSeek by rememberUpdatedState(onSeekToFraction)
+    fun fractionAt(x: Float, width: Float, knob: Float): Float = ((x - knob) / (width - 2 * knob).coerceAtLeast(1f)).coerceIn(0f, 1f)
+    Box(
+        Modifier.fillMaxWidth().height(32.dp)
+            .semantics {
+                contentDescription = if (shown == null) "Progress unknown" else "Progress ${(shown * 100).toInt()} percent" + if (seekable) ", drag to seek" else ""
+            }
+            .then(
+                if (!seekable) Modifier else Modifier
+                    .pointerInput(Unit) {
+                        val knob = 4.dp.toPx()
+                        detectTapGestures { o -> currentSeek(fractionAt(o.x, size.width.toFloat(), knob)) }
+                    }
+                    .pointerInput(Unit) {
+                        val knob = 4.dp.toPx()
+                        detectHorizontalDragGestures(
+                            onDragStart = { o -> drag = fractionAt(o.x, size.width.toFloat(), knob) },
+                            onHorizontalDrag = { change, _ ->
+                                change.consume()
+                                drag = fractionAt(change.position.x, size.width.toFloat(), knob)
+                            },
+                            onDragEnd = { drag?.let { currentSeek(it) }; drag = null },
+                            onDragCancel = { drag = null },
+                        )
+                    },
+            )
             .drawWithCache {
                 val sw = 1.dp.toPx()
                 val knob = 4.dp.toPx()
                 val cy = size.height / 2f
                 val dash = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 6.dp.toPx()))
                 onDrawBehind {
-                    if (progress != null) {
-                        val x = knob + (size.width - 2 * knob) * progress.coerceIn(0f, 1f)
+                    if (shown != null) {
+                        val x = knob + (size.width - 2 * knob) * shown.coerceIn(0f, 1f)
                         drawLine(ink, Offset(0f, cy), Offset(size.width, cy), sw)
                         drawLine(ink, Offset(0f, cy), Offset(x, cy), 2.5.dp.toPx())
-                        drawCircle(ink, knob, Offset(x, cy))
+                        drawCircle(ink, if (drag != null) knob * 1.5f else knob, Offset(x, cy))
                     } else {
                         drawLine(ink, Offset(0f, cy), Offset(size.width, cy), sw, pathEffect = dash)
                     }

@@ -20,8 +20,8 @@ class HomeRouterTest {
     )
 
     @Test
-    fun normal_withInstalledOriginal_forwards() = assertEquals(
-        HomeAction.FORWARD_TO_ORIGINAL,
+    fun normal_withInstalledOriginal_staysBecauseForwardingIsOff() = assertEquals(
+        HomeAction.STAY,
         HomeRouter.onHomePressed(FocusState.Normal, "com.orig.launcher", installed),
     )
 
@@ -35,5 +35,11 @@ class HomeRouterTest {
     fun normal_withUninstalledOriginal_stays() = assertEquals(
         HomeAction.STAY,
         HomeRouter.onHomePressed(FocusState.Normal, "com.gone", installed),
+    )
+
+    @Test
+    fun widgetSession_neverForwards() = assertEquals(
+        HomeAction.STAY,
+        HomeRouter.onHomePressed(FocusState.Normal, "com.orig.launcher", installed, widgetSession = true),
     )
 }
