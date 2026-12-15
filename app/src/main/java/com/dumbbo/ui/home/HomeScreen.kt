@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -176,11 +177,15 @@ private fun ClockPage(
                 StepsRow(state.steps, state.stepGoal, onRequestStepsPermission)
             }
             Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth().height(rowHeight), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SideRail(art, onOpenHabits, onOpenWalkman)
-                MoodWidget(moodScore, state.moodPrompt, onOpenMood, Modifier.weight(1f).fillMaxHeight())
-                PhotoWidget(photoStore, Modifier.weight(1f).fillMaxHeight())
+                // Two squares, one above the other, filling the width the rail leaves; the page scrolls if they don't fit.
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MoodWidget(moodScore, state.moodPrompt, onOpenMood, Modifier.fillMaxWidth().aspectRatio(1f))
+                    PhotoWidget(photoStore, Modifier.fillMaxWidth().aspectRatio(1f))
+                }
             }
+            Spacer(Modifier.height(12.dp))
         }
     }
 }
