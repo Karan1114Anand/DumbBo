@@ -87,6 +87,9 @@ class SettingsViewModel(
 
     fun stepWater(delta: Int) = update { it.copy(waterIntervalHours = (it.waterIntervalHours + delta).coerceIn(1, 12)) }
 
+    /** Null means NONE: no UPI app on Home. */
+    fun setUpiApp(pkg: String?) = update { it.copy(upiPackage = pkg) }
+
     fun stepStepGoal(delta: Int) = update { it.copy(stepGoal = (it.stepGoal + delta * 500).coerceIn(1_000, 50_000)) }
 
     fun stepBedtimeHours(delta: Int) = update { it.copy(schedule = it.schedule.copy(bedtime = TimeStepper.hours(it.schedule.bedtime, delta))) }

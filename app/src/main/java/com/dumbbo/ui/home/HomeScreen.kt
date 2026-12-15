@@ -93,6 +93,7 @@ fun HomeScreen(
     onAddHabit: () -> Unit,
     onOpenMood: () -> Unit = {},
     moodScore: Double? = null,
+    onLaunchUpi: (AppEntry) -> Unit = {},
 ) {
     var habitsOpen by rememberSaveable { mutableStateOf(false) }
     androidx.activity.compose.BackHandler(habitsOpen) { habitsOpen = false }
@@ -106,7 +107,7 @@ fun HomeScreen(
             when (page) {
                 0 -> ClockPage(
                     state, art, onOpenSettings, onRequestStepsPermission, onOpenWalkman,
-                    onOpenMood, moodScore, photoStore, { habitsOpen = true },
+                    onOpenMood, moodScore, photoStore, { habitsOpen = true }, onLaunchUpi,
                 )
                 else -> WalkmanPage(
                     state, art, { ClockHeader(state) }, onPlayPause, onNext, onPrevious, onSeekBy,
@@ -158,13 +159,14 @@ private fun ClockPage(
     moodScore: Double?,
     photoStore: com.dumbbo.data.PhotoStore,
     onOpenHabits: () -> Unit,
+    onLaunchUpi: (AppEntry) -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize().combinedClickable(onClick = {}, onLongClick = onOpenSettings)) {
         val density = LocalDensity.current
         val pageHeight = maxHeight
         var contentDp by rememberSaveable { mutableFloatStateOf(0f) }
         // The widget row takes what the clock, timeline and steps leave, but never less than 200dp (then the page scrolls).
-        val rowHeight = (pageHeight - contentDp.dp - 12.dp).coerceAtLeast(200.dp)
+        val rowHeight = (pageHeight - contentDp.dp - 12.dp).coerceAtLeast(150.dp)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = CLOCK_TOP_OFFSET)) {
             Column(
                 Modifier.fillMaxWidth().onSizeChanged { contentDp = with(density) { it.height.toDp().value } + CLOCK_TOP_OFFSET.value },
@@ -177,15 +179,14 @@ private fun ClockPage(
                 StepsRow(state.steps, state.stepGoal, onRequestStepsPermission)
             }
             Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SideRail(art, onOpenHabits, onOpenWalkman)
+            Row(Modifier.fillMaxWidth().height(rowHeight), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SideRail(art, onOpenHabits, onOpenWalkman, state.upiApp?.let { app -> { onLaunchUpi(app) } }, state.upiApp?.packageName)
                 // Two squares, one above the other, filling the width the rail leaves; the page scrolls if they don't fit.
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MoodWidget(moodScore, state.moodPrompt, onOpenMood, Modifier.fillMaxWidth().aspectRatio(1f))
-                    PhotoWidget(photoStore, Modifier.fillMaxWidth().aspectRatio(1f))
+                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    MoodWidget(moodScore, state.moodPrompt, onOpenMood, Modifier.weight(1f).aspectRatio(1f))
+                    PhotoWidget(photoStore, Modifier.weight(1f).aspectRatio(1f))
                 }
             }
-            Spacer(Modifier.height(12.dp))
         }
     }
 }
@@ -256,7 +257,7 @@ private fun DockRow(dock: List<DockItem>, onLaunch: (AppEntry) -> Unit) {
 
 /** The app's own icon, drawn as-is (images may be coloured). */
 @Composable
-private fun AppIcon(packageName: String, modifier: Modifier = Modifier) {
+internal fun AppIcon(packageName: String, modifier: Modifier = Modifier) {
     val pm = LocalContext.current.packageManager
     val bitmap: ImageBitmap? = remember(packageName) {
         runCatching { pm.getApplicationIcon(packageName) }.getOrNull()?.toImage()

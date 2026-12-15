@@ -78,7 +78,7 @@ private val RAIL_BOX = 56.dp
 
 /** Left column of small icons: habits, the playing art (opens the Walkman page) and Google search. */
 @Composable
-internal fun SideRail(art: Bitmap?, onHabits: () -> Unit, onWalkman: () -> Unit, modifier: Modifier = Modifier) {
+internal fun SideRail(art: Bitmap?, onHabits: () -> Unit, onWalkman: () -> Unit, onUpi: (() -> Unit)?, upiPackage: String? = null, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     Column(modifier, verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
         RailBox("Habits", onHabits) { Text("●●●", fontSize = 12.sp, color = LocalPalette.current.ink, letterSpacing = 1.sp) }
@@ -86,6 +86,7 @@ internal fun SideRail(art: Bitmap?, onHabits: () -> Unit, onWalkman: () -> Unit,
             if (art != null) Image(art.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             else Text("♪", fontSize = 22.sp, color = LocalPalette.current.ink)
         }
+        if (onUpi != null && upiPackage != null) RailBox("Pay with UPI app", onUpi) { AppIcon(upiPackage, Modifier.size(40.dp)) }
         RailBox("Google search", { openGoogle(context) }) {
             Text("G", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = LocalPalette.current.ink)
         }
@@ -152,7 +153,7 @@ internal fun MoodWidget(score: Double?, prompt: Boolean, onClick: () -> Unit, mo
                 androidx.compose.ui.res.painterResource(com.dumbbo.R.drawable.pikachu),
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize(0.6f),
                 // One picture, so the mood shows as colour: fully bright when good, washed out when low.
                 colorFilter = androidx.compose.ui.graphics.ColorFilter.colorMatrix(
                     androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(floatArrayOf(0.15f, 0.5f, 0.8f, 1f, 1f)[level]) },
@@ -161,9 +162,8 @@ internal fun MoodWidget(score: Double?, prompt: Boolean, onClick: () -> Unit, mo
             )
         }
         Text(
-            (if (score == null) "" else com.dumbbo.domain.MoodMath.nearestWord(score).name.uppercase() + "  ") +
-                com.dumbbo.ui.mood.MoodUiLogic.moodButtonLabel(prompt),
-            style = MaterialTheme.typography.labelSmall, color = p.ink, textAlign = TextAlign.Center,
+            (if (score == null) "MOOD" else com.dumbbo.domain.MoodMath.nearestWord(score).name.uppercase()) + (if (prompt) " ●" else ""),
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = p.ink, textAlign = TextAlign.Center, maxLines = 1,
         )
     }
 }

@@ -374,6 +374,7 @@ class MainActivity : ComponentActivity() {
                 }
                 HomeScreen(
                     moodScore = moodScore,
+                    onLaunchUpi = { launchApp(it) },
                     state = state,
                     pagerState = pager,
                     onAllApps = { showAllApps = true },

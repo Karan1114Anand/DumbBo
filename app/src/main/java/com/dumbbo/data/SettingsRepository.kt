@@ -33,6 +33,8 @@ data class Settings(
     val waterIntervalHours: Int,
     val onboardingDone: Boolean,
     val stepGoal: Int,
+    /** Package of the chosen primary UPI app, shown on Home; null = none. */
+    val upiPackage: String? = null,
 )
 
 val DEFAULT_SETTINGS = Settings(
@@ -96,6 +98,7 @@ class DataStoreSettingsRepository(private val store: DataStore<Preferences>) : S
         val water = intPreferencesKey("water_interval_hours")
         val onboardingDone = booleanPreferencesKey("onboarding_done")
         val stepGoal = intPreferencesKey("step_goal")
+        val upi = stringPreferencesKey("upi_package")
     }
 
     override val settings: Flow<Settings> = store.data
@@ -125,6 +128,7 @@ class DataStoreSettingsRepository(private val store: DataStore<Preferences>) : S
             prefs[Keys.water] = s.waterIntervalHours
             prefs[Keys.onboardingDone] = s.onboardingDone
             prefs[Keys.stepGoal] = s.stepGoal
+            if (s.upiPackage == null) prefs.remove(Keys.upi) else prefs[Keys.upi] = s.upiPackage
         }
     }
 
@@ -143,6 +147,7 @@ class DataStoreSettingsRepository(private val store: DataStore<Preferences>) : S
             waterIntervalHours = this[Keys.water] ?: d.waterIntervalHours,
             onboardingDone = this[Keys.onboardingDone] ?: d.onboardingDone,
             stepGoal = this[Keys.stepGoal]?.takeIf { it in 1_000..50_000 } ?: d.stepGoal,
+            upiPackage = this[Keys.upi],
         )
     }
 

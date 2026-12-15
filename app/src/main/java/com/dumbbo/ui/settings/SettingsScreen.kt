@@ -118,6 +118,15 @@ private fun SettingsBody(state: SettingsUiState, vm: SettingsViewModel) {
             }
         }
 
+        Section("UPI APP (SHOWN ON HOME)") {
+            RadioRow("NONE", s.upiPackage == null) { vm.setUpiApp(null) }
+            // Known UPI apps first; if none is installed, every app can be picked.
+            val known = state.apps.filter { it.app.packageName in KNOWN_UPI }
+            (known.ifEmpty { state.apps }).forEach { c ->
+                RadioRow(c.app.label, s.upiPackage == c.app.packageName) { vm.setUpiApp(c.app.packageName) }
+            }
+        }
+
         Section("ORIGINAL LAUNCHER") {
             RadioRow("NONE", s.originalLauncher == null) { vm.setOriginalLauncher(null) }
             state.launchers.forEach { l ->
@@ -238,3 +247,10 @@ internal fun CheckRow(label: String, checked: Boolean, onClick: () -> Unit) {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = ink, modifier = Modifier.weight(1f))
     }
 }
+
+private val KNOWN_UPI = setOf(
+    "com.google.android.apps.nbu.paisa.user", "com.phonepe.app", "net.one97.paytm", "in.org.npci.upiapp",
+    "in.amazon.mShop.android.shopping", "com.dreamplug.androidapp", "com.mobikwik_new", "com.freecharge.android",
+    "com.csam.icici.bank.imobile", "com.sbi.upi", "com.axis.mobile", "com.snapwork.hdfc", "com.fampay.in",
+    "money.super.payments", "com.whatsapp",
+)

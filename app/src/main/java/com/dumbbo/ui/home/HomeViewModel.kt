@@ -79,6 +79,8 @@ data class HomeUiState(
     /** Today's steps; null until the first read finishes. */
     val steps: StepsResult? = null,
     val stepGoal: Int = DEFAULT_SETTINGS.stepGoal,
+    /** The chosen UPI app, if it is installed. */
+    val upiApp: AppEntry? = null,
     val timeline: Timeline = TimelineGeometry.build(DEFAULT_SETTINGS.schedule, now),
     val walkman: WalkmanState = WalkmanState.Idle,
     val reelAngle: Float = 0f,
@@ -139,7 +141,7 @@ private data class MediaUi(
 )
 
 /** What the home shows from the app catalog; recomputed only when its inputs change, not every tick. */
-private data class HomeApps(val visible: List<AppEntry>, val dock: List<DockItem>)
+private data class HomeApps(val visible: List<AppEntry>, val dock: List<DockItem>, val upi: AppEntry? = null)
 
 class HomeViewModel(
     private val settings: SettingsRepository,
@@ -647,13 +649,13 @@ class HomeViewModel(
         // Until onboarding writes the allowed list, fall back to the default matches.
         val allowed = if (s.onboardingDone) s.allowedPackages else a.defaults
         val visible = AppVisibility.visible(a.all, allowed, mode, presence, a.essentials, a.sms)
-        return HomeApps(visible, Dock.pick(visible, a.essentials.phone, a.camera))
+        return HomeApps(visible, Dock.pick(visible, a.essentials.phone, a.camera), a.all.firstOrNull { it.packageName == s.upiPackage })
     }
 
     private fun build(now: ZonedDateTime, f: FocusState, p: Presence, h: HomeApps, s: Settings) =
         HomeUiState(
             now = now, focus = f, presence = p, visibleApps = h.visible, dock = h.dock, theme = s.theme, name = s.name,
-            stepGoal = s.stepGoal, timeline = TimelineGeometry.build(s.schedule, now),
+            stepGoal = s.stepGoal, timeline = TimelineGeometry.build(s.schedule, now), upiApp = h.upi,
         )
 }
 
