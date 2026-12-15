@@ -475,9 +475,11 @@ class HomeViewModel(
                 saveFailed.value = words.any { com.dumbbo.domain.MoodWords.byName(it) != null }
                 return@launch onResult(false)
             }
-            val ok = writePending { it.copy(moodPending = false, lastMoodMillis = at) }
+            // The check-in is stored: a failed flag write must not report failure (a retry would duplicate it).
+            writePending { it.copy(moodPending = false, lastMoodMillis = at) }
+            saveFailed.value = false
             answered(com.dumbbo.app.MoodWaterKind.MOOD)
-            onResult(ok)
+            onResult(true)
         }
     }
 

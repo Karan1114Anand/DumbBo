@@ -93,13 +93,23 @@ class DumbBoApp : Application() {
     val reminderScheduler: HabitReminderScheduler by lazy { HabitReminderScheduler(this) }
 
     /** Recomputes the mood and water alarms. Never throws (except cancellation). */
-    suspend fun rearmMoodWaterNow() {
-        try {
+    suspend fun rearmMoodWaterNow(): Boolean {
+        return try {
             val s = settings.settings.first()
-            moodWaterScheduler.rearm(s, pendingStore.state.first(), java.time.ZonedDateTime.now(clock))
+            val now = java.time.ZonedDateTime.now(clock)
+            var p = pendingStore.state.first()
+            // Bedtime passed: a stale prompt or popup must not greet the owner at wake.
+            val cleared = MoodWaterScheduler.clearedWhenAsleep(p, s.schedule, now)
+            if (cleared != p) {
+                pendingStore.update { MoodWaterScheduler.clearedWhenAsleep(it, s.schedule, now) }
+                p = cleared
+            }
+            moodWaterScheduler.rearm(s, p, now)
+            true
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (_: Exception) {
+            false
         }
     }
 

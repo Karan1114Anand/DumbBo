@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -87,6 +88,7 @@ fun HomeScreen(
     onToggleHabitToday: (String) -> Unit,
     onOpenHabit: (String) -> Unit,
     onAddHabit: () -> Unit,
+    onOpenMood: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val onOpenWalkman: () -> Unit = { scope.launch { pagerState.animateScrollToPage(1) } }
@@ -96,7 +98,7 @@ fun HomeScreen(
                 0 -> ClockPage(
                     state, art, onOpenSettings, onRequestStepsPermission, onOpenWalkman,
                     onPlayPause, onNext, onPrevious, onSeekBy,
-                    onToggleHabitToday, onOpenHabit, onAddHabit,
+                    onToggleHabitToday, onOpenHabit, onAddHabit, onOpenMood,
                 )
                 else -> WalkmanPage(
                     state, art, { ClockHeader(state) }, onPlayPause, onNext, onPrevious, onSeekBy,
@@ -141,6 +143,7 @@ private fun ClockPage(
     onToggleHabitToday: (String) -> Unit,
     onOpenHabit: (String) -> Unit,
     onAddHabit: () -> Unit,
+    onOpenMood: () -> Unit,
 ) {
     // The Walkman slot has a fixed place at the bottom and is never hidden; the content above scrolls if it must.
     BoxWithConstraints(Modifier.fillMaxSize().combinedClickable(onClick = {}, onLongClick = onOpenSettings)) {
@@ -168,7 +171,11 @@ private fun ClockPage(
                         Modifier.fillMaxWidth().onSizeChanged { contentDp = with(density) { it.height.toDp().value } }.padding(top = CLOCK_TOP_OFFSET),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        ClockHeader(state)
+                        // The MOOD button overlays the right end of the date row: the header's height is unchanged.
+                        Box(Modifier.fillMaxWidth()) {
+                            Box(Modifier.align(Alignment.TopCenter)) { ClockHeader(state) }
+                            MoodEntry(state.moodPrompt, onOpenMood, Modifier.align(Alignment.BottomEnd))
+                        }
                         Spacer(Modifier.height(12.dp))
                         DayTimeline(state.timeline, state.reminderDots)
                         Spacer(Modifier.height(12.dp))
@@ -199,6 +206,23 @@ private fun ClockPage(
                     .padding(top = 8.dp, bottom = 8.dp).fillMaxWidth(),
             )
         }
+    }
+}
+
+/** Small text button at the date row's right end; shows a dot while a check-in waits. 48dp tap target. */
+@Composable
+private fun MoodEntry(prompt: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier.heightIn(min = 48.dp).widthIn(min = 48.dp)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.BottomEnd,
+    ) {
+        Text(
+            com.dumbbo.ui.mood.MoodUiLogic.moodButtonLabel(prompt),
+            style = MaterialTheme.typography.labelSmall,
+            color = LocalPalette.current.ink,
+            modifier = Modifier.padding(bottom = 2.dp),
+        )
     }
 }
 

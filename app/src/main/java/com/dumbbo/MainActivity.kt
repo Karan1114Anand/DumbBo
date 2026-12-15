@@ -59,6 +59,11 @@ import com.dumbbo.ui.onboarding.OnboardingViewModel
 import com.dumbbo.ui.onboarding.currentGranted
 import com.dumbbo.ui.originalLauncherIntent
 import com.dumbbo.ui.settings.SettingsScreen
+import com.dumbbo.ui.mood.MoodCheckInScreen
+import com.dumbbo.ui.mood.MoodHistoryScreen
+import com.dumbbo.ui.mood.MoodRoute
+import com.dumbbo.ui.mood.PikachuPopup
+import com.dumbbo.ui.mood.back
 import com.dumbbo.ui.settings.SettingsViewModel
 import com.dumbbo.ui.theme.AppTheme
 import com.dumbbo.ui.theme.DumbBoTheme
@@ -77,7 +82,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private val viewModel: HomeViewModel by viewModels {
         viewModelFactory {
-            initializer { dumbBoApp.let { HomeViewModel(it.settings, it.apps, it.focus, it.clock, it.stepsSource, it.mediaSource, it.habitStore, reminders = it.reminderRearmer, moodStore = it.moodStore, pendingStore = it.pendingStore, moodWater = it.moodWaterRearmer) } }
+            initializer { dumbBoApp.let { HomeViewModel(it.settings, it.apps, it.focus, it.clock, it.stepsSource, it.mediaSource, it.habitStore, reminders = it.reminderRearmer, moodStore = it.moodStore, pendingStore = it.pendingStore, moodWater = it.moodWaterRearmer, onAnswered = it::cancelMoodWaterNotification) } }
         }
     }
 
@@ -102,6 +107,9 @@ class MainActivity : ComponentActivity() {
 
     /** Incremented on each Home press, to reset navigation to page 1. */
     private var homePresses by mutableIntStateOf(0)
+
+    /** Incremented when the mood notification is tapped; the root opens the check-in for each new value. */
+    private var moodRequests by mutableIntStateOf(0)
 
     /** Incremented on each resume, to re-check whether Spotify is installed. */
     private var resumes by mutableIntStateOf(0)
@@ -146,6 +154,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Not on recreation: the saved route already says what was open.
+        if (savedInstanceState == null && intent?.getBooleanExtra(EXTRA_OPEN_MOOD, false) == true) {
+            intent.removeExtra(EXTRA_OPEN_MOOD)
+            moodRequests++
+        }
         lifecycleScope.launch {
             dumbBoApp.focus.state.collect { focus ->
                 if (focus !is FocusState.Normal) forwarded = false
@@ -212,6 +225,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_OPEN_MOOD, false)) {
+            intent.removeExtra(EXTRA_OPEN_MOOD)
+            moodRequests++
+            return
+        }
         if (!intent.hasCategory(Intent.CATEGORY_HOME)) return
         homePresses++ // Back to page 1 / out of All Apps (invisible if we forward).
         // When not yet resumed, onResume follows and routes; routing here too would launch twice.
@@ -244,6 +262,11 @@ class MainActivity : ComponentActivity() {
         return HomeAction.STAY
     }
 
+    companion object {
+        /** Set on the mood notification's intent: open the mood check-in. */
+        const val EXTRA_OPEN_MOOD = "open_mood"
+    }
+
     private val settingsViewModel: SettingsViewModel by viewModels {
         viewModelFactory { initializer { dumbBoApp.let { SettingsViewModel(it.settings, it.apps) } } }
     }
@@ -255,16 +278,30 @@ class MainActivity : ComponentActivity() {
         // Saved as a string (HabitEditorRoutes): null = closed, "add", or "edit:<id>".
         var habitEditorKey by rememberSaveable { mutableStateOf<String?>(null) }
         val habitEditor = HabitEditorRoutes.decode(habitEditorKey)
+        // Saved as a string (MoodRoute.key): null = closed, "checkin" or "history".
+        var moodKey by rememberSaveable { mutableStateOf<String?>(null) }
+        val moodRoute = MoodRoute.decode(moodKey)
         val pager = rememberPagerState { HOME_PAGES }
         val scope = rememberCoroutineScope()
         LaunchedEffect(homePresses) {
             showAllApps = false
             showSettings = false
             habitEditorKey = null
+            moodKey = null
             pager.scrollToPage(0)
         }
+        // The mood notification: open the check-in over whatever else is showing.
+        LaunchedEffect(moodRequests) {
+            if (moodRequests > 0) {
+                showAllApps = false
+                showSettings = false
+                habitEditorKey = null
+                moodKey = MoodRoute.CHECKIN.key
+                moodRequests = 0 // consumed: recomposition or re-entry must not reopen it
+            }
+        }
         // The Walkman only ticks while Home's pages show and nothing covers them.
-        val mediaVisible = !showSettings && !showAllApps && habitEditor == null && pager.currentPage in 0 until HOME_PAGES
+        val mediaVisible = !showSettings && !showAllApps && habitEditor == null && moodRoute == null && pager.currentPage in 0 until HOME_PAGES
         DisposableEffect(mediaVisible) {
             viewModel.setMediaOnScreen(mediaVisible)
             onDispose { viewModel.setMediaOnScreen(false) }
@@ -272,12 +309,16 @@ class MainActivity : ComponentActivity() {
         BackHandler {
             // A Home activity never finishes on Back.
             when {
+                moodRoute != null -> moodKey = moodRoute.back()?.key
                 habitEditor != null -> habitEditorKey = null
                 showSettings -> showSettings = false
                 showAllApps -> showAllApps = false
                 pager.currentPage != 0 -> scope.launch { pager.animateScrollToPage(0) }
             }
         }
+        // On top of the page chain: Back on the water popup means LATER.
+        val popupVisible = state.waterPopup && pager.currentPage == 0 && moodRoute == null && habitEditor == null && !showSettings && !showAllApps
+        BackHandler(enabled = popupVisible) { viewModel.onWaterLater() }
         val art by viewModel.albumArt.collectAsState()
         // Re-checked on each Home press (the usual resume path); the intent itself is resolved at click time.
         val spotifyInstalled = remember(homePresses, resumes) { spotifyLaunchIntent() != null }
@@ -285,7 +326,23 @@ class MainActivity : ComponentActivity() {
             { spotifyLaunchIntent()?.let { intent -> val ignored = runCatching { startActivity(intent) } } }
         } else null
         Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-            if (habitEditor != null) {
+            if (moodRoute == MoodRoute.CHECKIN) {
+                MoodCheckInScreen(
+                    onSubmit = { words, onResult -> viewModel.onSubmitMood(words, onResult) },
+                    onHistory = { moodKey = MoodRoute.HISTORY.key },
+                    onBack = { moodKey = null },
+                )
+            } else if (moodRoute == MoodRoute.HISTORY) {
+                val checkIns by viewModel.checkIns.collectAsState()
+                MoodHistoryScreen(
+                    checkIns = checkIns,
+                    zone = viewModel.zone,
+                    today = state.now.toLocalDate(),
+                    suggestion = state.suggestion,
+                    onDismissSuggestion = viewModel::onDismissSuggestion,
+                    onBack = { moodKey = MoodRoute.CHECKIN.key },
+                )
+            } else if (habitEditor != null) {
                 // Keyed on the route: a new editor never inherits the previous one's fields or results.
                 key(habitEditorKey) {
                     HabitEditorScreen(
@@ -334,7 +391,11 @@ class MainActivity : ComponentActivity() {
                     onToggleHabitToday = viewModel::onToggleHabitToday,
                     onOpenHabit = { id -> habitEditorKey = HabitEditorRoutes.encode(HabitEditorRoute.Edit(id)) },
                     onAddHabit = { habitEditorKey = HabitEditorRoutes.encode(HabitEditorRoute.Add) },
+                    onOpenMood = { moodKey = MoodRoute.CHECKIN.key },
                 )
+                if (popupVisible) {
+                    PikachuPopup(name = state.name, onDone = viewModel::onWaterDone, onLater = viewModel::onWaterLater)
+                }
             }
         }
     }

@@ -45,14 +45,16 @@ class MoodWaterReceiver : BroadcastReceiver() {
                                 }
                             }
                             // Even if the flag could not be stored, still tell the user.
-                            runCatching { post(context, kind, settings.name) }
+                            // Normal mode shows none of DumbBo's own UI, so no notification either (the flag still waits).
+                            if (app.focus.state.value !is com.dumbbo.domain.FocusState.Normal) {
+                                runCatching { post(context, kind, settings.name) }
+                            }
                         } else if (kind == MoodWaterKind.WATER) {
                             // A due snooze that is not allowed to fire (asleep) must not linger.
                             app.pendingStore.update { it.copy(waterSnoozeAtMillis = null) }
                         }
                     }
-                    app.rearmMoodWaterNow()
-                    rearmed = true
+                    rearmed = app.rearmMoodWaterNow()
                 }
             } catch (_: CancellationException) {
             } catch (_: Exception) {

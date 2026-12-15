@@ -47,6 +47,11 @@ class MoodWaterScheduler(private val context: Context) {
         const val EXTRA_KIND = "kind"
         const val RETRY_MS = 15 * 60_000L
 
+        /** Outside waking hours no prompt, popup or snooze may linger. */
+        fun clearedWhenAsleep(p: Pending, schedule: com.dumbbo.domain.SleepSchedule, now: ZonedDateTime): Pending =
+            if (com.dumbbo.domain.ReminderPlanner.insideWaking(now.hour * 60 + now.minute, schedule)) p
+            else p.copy(moodPending = false, waterPending = false, waterSnoozeAtMillis = null)
+
         /** The earlier of the next water slot and a still-future snooze. */
         fun nextWaterAt(settings: Settings, pending: Pending, now: ZonedDateTime): Long? {
             val slot = CheckInPlanner.nextWater(now, settings.schedule, settings.waterIntervalHours, pending.lastWaterMillis)

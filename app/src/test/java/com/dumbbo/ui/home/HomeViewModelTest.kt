@@ -207,6 +207,7 @@ class HomeViewModelTest {
     private var moodStore = FakeMoodStore()
     private var pendingStore = FakePending()
     private var moodWaterRearms = 0
+    private val answered = mutableListOf<com.dumbbo.app.MoodWaterKind>()
 
     /** runTest that clears the ViewModel afterwards, so its endless ticker stops. */
     private fun vmTest(body: suspend TestScope.() -> Unit) = runTest {
@@ -230,6 +231,7 @@ class HomeViewModelTest {
         moodStore = FakeMoodStore()
         pendingStore = FakePending(pending)
         moodWaterRearms = 0
+        answered.clear()
         val main = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(main)
         clock = MutableClock(start, zone)
@@ -238,7 +240,7 @@ class HomeViewModelTest {
         habitStore = FakeHabitStore(habits)
         source = FakeAppSource(installed, launchers.map { launcher(it) }, ess, defaultSms = "com.sms", camera = camera)
         val catalog = catalogStore(source, main)
-        val factory = viewModelFactory { initializer { HomeViewModel(repo, catalog, focus, clock, steps, media, habitStore, elapsedRealtimeMs = { testScheduler.currentTime }, moodStore = moodStore, pendingStore = pendingStore, moodWater = ReminderRearmer { moodWaterRearms++ }) } }
+        val factory = viewModelFactory { initializer { HomeViewModel(repo, catalog, focus, clock, steps, media, habitStore, elapsedRealtimeMs = { testScheduler.currentTime }, moodStore = moodStore, pendingStore = pendingStore, moodWater = ReminderRearmer { moodWaterRearms++ }, onAnswered = { answered += it }) } }
         val vm = ViewModelProvider.create(store, factory)[HomeViewModel::class]
         if (settle) runCurrent()
         return vm
@@ -1051,6 +1053,23 @@ class HomeViewModelTest {
         assertEquals(noon.toEpochMilli(), pendingStore.flow.value.lastWaterMillis)
         assertNull(pendingStore.flow.value.waterSnoozeAtMillis)
         assertEquals(1, moodWaterRearms)
+    }
+
+    @Test fun answeringInApp_cancelsMatchingNotification() = vmTest {
+        val vm = newVm(pending = Pending(moodPending = true, waterPending = true))
+        vm.onSubmitMood(listOf("happy"))
+        runCurrent()
+        assertEquals(listOf(com.dumbbo.app.MoodWaterKind.MOOD), answered)
+        vm.onWaterDone()
+        runCurrent()
+        vm.onWaterLater()
+        runCurrent()
+        assertEquals(listOf(com.dumbbo.app.MoodWaterKind.MOOD, com.dumbbo.app.MoodWaterKind.WATER, com.dumbbo.app.MoodWaterKind.WATER), answered)
+        // A failed or empty submit leaves the notification alone.
+        answered.clear()
+        vm.onSubmitMood(emptyList())
+        runCurrent()
+        assertTrue(answered.isEmpty())
     }
 
     @Test fun waterLater_snoozesTenMinutes() = vmTest {
