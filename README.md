@@ -1,43 +1,181 @@
-# DumbBo
+<p align="center">
+  <img src="docs/images/hero.svg" alt="DumbBo home, Walkman and Moments pages" width="100%">
+</p>
 
-A calm, purpose-only Android launcher. It turns your phone into a quiet, monochrome home screen that shows a short list of useful apps and a few gentle wellbeing tools. Everything else is hidden, not blocked. It is built for one person's daily use and sideloaded, not published on the Play Store.
+<h1 align="center">DumbBo</h1>
 
-## Download
+<p align="center">
+  A calm, purpose-only Android launcher and widget set.<br>
+  Black and white, monospace, thin lines. Your phone shows what you need and little else.
+</p>
 
-**[Download the latest APK](https://github.com/Karan1114Anand/DumbBo/releases/download/latest/DumbBo.apk)**
+<p align="center">
+  <a href="https://github.com/Karan1114Anand/DumbBo/releases/download/latest/DumbBo.apk"><b>Download the latest APK</b></a>
+  &nbsp;·&nbsp; Android 15 or newer &nbsp;·&nbsp; sideloaded, not on the Play Store
+</p>
 
-Every push to `main` builds a new APK. It is published as the `latest` release with a version of `0.1.<build number>`. Each build uses the same signing key, so you can install a new one over the old one and keep your data.
+> The pictures in this guide are drawings of the screens, not photographs of a phone.
 
-1. Open the link above on your phone and download `DumbBo.apk`.
-2. Allow "Install unknown apps" for your browser if Android asks.
-3. Open DumbBo and follow the onboarding. Set it as your default Home app when prompted.
+---
 
-Requires Android 15 or newer.
+## Contents
 
-## What it does
+1. [Install](#1-install)
+2. [The tour](#2-the-tour)
+3. [Modes: Simple, Normal, Awake, Sleep](#3-modes)
+4. [Moments: photos for a few close friends](#4-moments)
+5. [Widgets](#5-widgets)
+6. [Safety and privacy](#6-safety-and-privacy)
+7. [Permissions](#7-permissions)
+8. [Use it your way](#8-use-it-your-way)
+9. [Build from source](#9-build-from-source)
+10. [Roadmap](#10-roadmap)
 
-- **Simple and Normal modes.** Simple mode shows only your allowed apps, in the UI and in search. Normal mode switches after a cancelable 10-second countdown. The Home button then opens your original launcher. One tap brings you back to Simple.
-- **Awake and Sleep.** Sleep mode leaves only Alarm and Phone reachable. It switches manually or on a bedtime and wake schedule.
-- **Notification filter.** In Simple mode only allowed apps' notifications get through, plus OTP and bank SMS. Everything else is cleared.
-- **Daily dashboard.** A step count from Health Connect and a timeline of your day.
-- **Walkman.** A now-playing control for Spotify.
-- **Habits.** Daily habits with progress and reminders.
-- **Mood check-ins.** A short mood log with a history view, and a Pikachu popup prompt.
-- **Water reminders.** Gentle nudges during your waking hours.
-- **Local first.** Mood, habits and steps stay on the phone, with no cloud account.
+---
 
-DumbBo is not a kiosk or a security product. It does not use Accessibility services or device-owner mode, and you are never locked out of your phone or of Normal mode.
+## 1. Install
 
-## Permissions
+<p align="center"><img src="docs/images/install.svg" alt="Four install steps" width="100%"></p>
+
+Every push to `main` builds a new APK, published as the `latest` release. All builds use the same signing key, so a new build installs over the old one and keeps your data.
+
+You do not have to use DumbBo as your launcher. Pick **Moments only** during setup to keep your usual launcher and use DumbBo for widgets and Moments.
+
+---
+
+## 2. The tour
+
+DumbBo has three pages. Swipe sideways to move between them.
+
+<table>
+<tr>
+<td align="center" width="33%"><img src="docs/images/home.svg" alt="Home page" width="100%"><br><b>Home</b></td>
+<td align="center" width="33%"><img src="docs/images/walkman.svg" alt="Walkman page" width="100%"><br><b>Walkman</b></td>
+<td align="center" width="33%"><img src="docs/images/moments.svg" alt="Moments page" width="100%"><br><b>Moments</b></td>
+</tr>
+</table>
+
+### Home
+
+| Piece | What it does |
+|---|---|
+| **Clock and day timeline** | Dot-matrix clock, date and a bar for the day with a NOW marker. The fill is solid in Awake and dashed in Sleep. |
+| **Step dots** | Ten dots toward your goal (10,000 by default), read from Health Connect. |
+| **Left rail** | Habits, the Walkman, Moments and Google search, one tap each. |
+| **Mood and photo boxes** | A mood face that fades as your mood drops, and a rotating photo of your choice. |
+| **Habits** | Daily habits with dots, streaks, and optional reminders that also show on the timeline. |
+| **Dock** | Phone, WhatsApp, your chosen payment app, and the camera. |
+| **All apps** | A plain text list. In Simple mode it shows only the apps you allowed. |
+| **Mode pills** | Switch Simple/Normal and Awake/Sleep. |
+
+### Walkman
+
+A cassette player for Spotify. The album art is masked inside the cassette and the track is written on its label like a handwritten sticker. Play, pause, skip, jump 15 seconds, and **drag the progress bar to any point in the song**. Tap the cassette to open Spotify.
+
+### Mood and water
+
+A short mood check-in with 13 mood words and a history view. A Pikachu popup asks gently. Water reminders arrive only in your waking hours. Everything stays on the phone.
+
+---
+
+## 3. Modes
+
+<p align="center"><img src="docs/images/modes.svg" alt="Simple, Normal, Awake and Sleep" width="100%"></p>
+
+- **Simple** shows only your allowed apps, in the app list and in search. Other apps are hidden, never disabled or blocked.
+- **Normal** starts after a 10-second countdown you can cancel. DumbBo stays on screen and lists every app. One tap returns you to Simple.
+- **Awake / Sleep** is about the time of day. Sleep leaves only Alarm and Phone reachable.
+- A bedtime and wake schedule switches Awake and Sleep for you, but you can switch by hand at any hour. Your choice holds until the next scheduled change.
+
+---
+
+## 4. Moments
+
+A quiet "here is what I am doing right now" for a few friends, in the spirit of BeReal. A **Moment** is two photos: a selfie and a rear-camera shot, sent together.
+
+<p align="center"><img src="docs/images/moments-flow.svg" alt="How a Moment travels" width="100%"></p>
+
+**Post a Moment.** Open the Moments page, press POST, and the app takes the selfie and then the rear photo about a second apart. Check the preview, pick who sees it, and send. You can post any time. An optional daily nudge picks one random moment in your waking day to remind you. It can be switched off.
+
+**Add friends.** Each person has a short friend code. Swap codes **both ways** to become friends. You can have up to 10 friends. There is no contact upload and no search by phone number.
+
+**Choose the audience.** All friends, a Close list, or one saved Custom list.
+
+**Life of a Moment.**
+- It stays for 24 hours after a friend sees it.
+- A newer Moment replaces it for friends who already saw the old one.
+- A Moment a friend has not seen stays for up to 7 days.
+- **Unsend** removes it from everyone or from the friends you pick.
+
+**Moments only mode.** Do not want a different launcher? Choose Moments only. DumbBo then has no Home role, no modes and no launcher features. You get the Moments app and the widgets, nothing else.
+
+**Server setup.** Moments needs a small free Supabase project. The steps are in [`supabase/README.md`](supabase/README.md). Without it, the rest of DumbBo works as normal and Moments stays off.
+
+---
+
+## 5. Widgets
+
+<p align="center"><img src="docs/images/widgets.svg" alt="Available widgets" width="100%"></p>
+
+Add them from your launcher's widget picker, whether or not DumbBo is your launcher. They share DumbBo's look and theme.
+
+| Widget | Shows |
+|---|---|
+| Clock + timeline | Time, date and the day bar, with habit reminder dots |
+| Steps | Step dots and `STEPS: x / 10,000` |
+| Mood | Your latest mood face |
+| Photo | The rotating photo box |
+| Walkman | The cassette with the current track. Tap to open Spotify |
+| Moments | An instant camera with your friends' latest polaroid. Tap to open Moments |
+
+Widgets are redrawn from data on the phone. They update when DumbBo opens and on a gentle schedule, so a minute or a song can lag a little.
+
+---
+
+## 6. Safety and privacy
+
+<p align="center"><img src="docs/images/safety.svg" alt="What stays on the phone and what leaves" width="100%"></p>
+
+- **Local first.** Habits, mood, steps, settings and your allowed list never leave the phone.
+- **Moments are end-to-end encrypted.** Each photo is locked on your phone with a fresh key (AES-256-GCM). That key is wrapped separately for every chosen friend using their public key (X25519). The server stores unreadable bytes and never holds a key. Your private key lives in the Android Keystore.
+- **Photos are cleaned.** Location and other EXIF data are stripped, and images are resized before sending.
+- **Least privilege.** No Accessibility service, no device-owner mode, no location, no contacts, no call or SMS access. The camera runs only while you are taking a Moment.
+- **Hidden, not blocked.** DumbBo never disables an app. If you remove DumbBo, everything returns to normal.
+- **You are never locked out.** Normal mode and your phone's Home stay reachable.
+- **Not a security product.** DumbBo is a habit tool for people who want fewer distractions. It does not stop a determined person from opening an app.
+
+Known limit: after you unsend a Moment, the server's cache can keep serving the *encrypted* file for up to about an hour. Nobody can read it without a friend's key.
+
+---
+
+## 7. Permissions
+
+DumbBo asks only when a feature needs it. Every one can be refused, and the feature that needs it simply stays off.
 
 | Permission | Why |
 |---|---|
-| Notifications | Habit, mood and water reminders |
-| Notification access | Filter notifications by mode |
-| Health Connect (read steps) | Show your step count |
-| Run at boot | Restore reminders after a restart |
+| Notifications | Habit, mood, water and Moments reminders |
+| Health Connect (read steps) | The step count and step dots |
+| Camera | Taking a Moment |
+| Internet | Moments only |
+| Run at boot | Re-arm reminders after a restart |
+| Default Home app (optional) | Only if you use DumbBo as your launcher |
 
-## Build from source
+---
+
+## 8. Use it your way
+
+| If you want | Choose |
+|---|---|
+| A full calm launcher | Launcher mode and set DumbBo as Home |
+| Keep your launcher, add widgets and Moments | **Moments only** mode, then add widgets |
+| Only a few widgets | Skip the Home prompt and place the widgets you like |
+
+You can switch mode later in Settings.
+
+---
+
+## 9. Build from source
 
 Needs JDK 21 and the Android SDK (platform 37).
 
@@ -47,11 +185,28 @@ Needs JDK 21 and the Android SDK (platform 37).
 
 The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
-## Releases and versions
+To enable Moments in your own build, add your Supabase details to `local.properties` (never commit this file):
 
-The workflow in `.github/workflows/` builds on every push to `main`, except for changes that only touch docs or `*.md` files. It replaces the `latest` release with the new APK. The version name is `0.1.<run number>` and the version code is the run number, so each build upgrades the one before it.
+```
+SUPABASE_URL=https://<your-project>.supabase.co
+SUPABASE_ANON_KEY=<your publishable key>
+```
+
+For GitHub builds, add the same two values as repository secrets named `SUPABASE_URL` and `SUPABASE_ANON_KEY`.
+
+Run the unit tests with `./gradlew testDebugUnitTest`.
+
+**Releases.** The workflow in `.github/workflows/` builds on every push to `main` except docs-only changes, and replaces the `latest` release. The version is `0.1.<run number>`, so each build upgrades the one before.
+
+---
+
+## 10. Roadmap
+
+- **Notification filter (planned).** In Simple mode, let through only allowed apps, OTP and bank messages. Not built yet. When it ships, onboarding will say so and ask for notification access.
+- Smaller items are tracked in the design notes.
 
 ## Docs
 
-- Design and requirements: `docs/superpowers/specs/2026-12-14-dumbbo-design.md`
-- Test checklists: `docs/testing/`
+- Design and requirements: `docs/superpowers/specs/`
+- Test checklists for each feature: `docs/testing/`
+- Moments server setup: `supabase/README.md`
