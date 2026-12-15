@@ -91,7 +91,7 @@ A short mood check-in with 13 mood words and a history view. A Pikachu popup ask
 
 ## 4. Moments
 
-A quiet "here is what I am doing right now" for a few friends, in the spirit of BeReal. A **Moment** is two photos: a selfie and a rear-camera shot, sent together.
+A quiet "here is what I am doing right now" for a few close friends. A **Moment** is two photos: a selfie and a rear-camera shot, sent together.
 
 <p align="center"><img src="docs/images/moments-flow.svg" alt="How a Moment travels" width="100%"></p>
 

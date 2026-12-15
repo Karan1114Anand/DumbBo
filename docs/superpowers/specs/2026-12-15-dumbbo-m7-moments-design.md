@@ -3,7 +3,7 @@
 Status: awaiting owner approval. Items marked **[my call]** were decided by the assistant, not the owner.
 
 ## 1. Intent
-A quiet BeReal-style "here's what I'm doing right now" shared with a few close friends: one Moment = one selfie + one rear-camera photo. No feed, likes or comments. Friends only look. Calm, optional, never nagging.
+A quiet "here's what I'm doing right now" shared with a few close friends: one Moment = one selfie + one rear-camera photo. No feed, likes or comments. Friends only look. Calm, optional, never nagging.
 
 ## 2. Goals / non-goals / anti-goals
 Goals: private (server cannot read photos), small friend circle, fast to post, unsend at any time, works inside the black-and-white launcher.
