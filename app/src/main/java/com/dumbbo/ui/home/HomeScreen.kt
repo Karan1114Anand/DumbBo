@@ -60,6 +60,11 @@ import com.dumbbo.domain.Presence
 import com.dumbbo.domain.TimelineGeometry
 import com.dumbbo.ui.habits.HabitsSection
 import com.dumbbo.ui.theme.LocalPalette
+import com.dumbbo.ui.theme.Tokens
+import com.dumbbo.ui.theme.Type
+import com.dumbbo.domain.HomeLayoutMath
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.style.TextOverflow
 import com.dumbbo.ui.walkman.MiniCassette
 import com.dumbbo.ui.walkman.WalkmanPage
 import java.time.format.DateTimeFormatter
@@ -108,8 +113,8 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
     val onOpenWalkman: () -> Unit = { scope.launch { pagerState.animateScrollToPage(1) } }
     val onOpenMoments: () -> Unit = { scope.launch { pagerState.animateScrollToPage(2) } }
-    Box(Modifier.fillMaxSize().background(LocalPalette.current.background)) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp)) {
+    Box(Modifier.fillMaxSize().background(LocalPalette.current.background).dotGrid(LocalPalette.current.ink)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = Tokens.PageMargin, vertical = 16.dp)) {
         HorizontalPager(pagerState, Modifier.fillMaxWidth().weight(1f)) { page ->
             when (page) {
                 0 -> ClockPage(
@@ -126,10 +131,15 @@ fun HomeScreen(
                 )
             }
         }
+        Spacer(Modifier.height(Tokens.Section))
         PageDots(count = HOME_PAGES, current = pagerState.currentPage, modifier = Modifier.align(Alignment.CenterHorizontally))
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(Tokens.Section))
+        DottedRule()
+        Spacer(Modifier.height(Tokens.Section))
         DockRow(state.dock, onLaunch)
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(Tokens.Section))
+        DottedRule()
+        Spacer(Modifier.height(4.dp))
         BottomBar(state, onAllApps, onRequestNormal, onCancelCountdown, onReturnToSimple, onTogglePresence)
     }
     SlideOverlay(habitsOpen, onClose = { habitsOpen = false }) {
@@ -152,7 +162,7 @@ private fun ClockHeader(state: HomeUiState) {
         Spacer(Modifier.height(8.dp))
         Text(
             state.now.format(DATE).uppercase(Locale.ENGLISH),
-            style = MaterialTheme.typography.titleMedium.copy(letterSpacing = 1.sp),
+            style = Type.label.copy(letterSpacing = 2.sp),
             color = LocalPalette.current.ink,
         )
     }
@@ -182,29 +192,32 @@ private fun ClockPage(
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = CLOCK_TOP_OFFSET)) {
             Column(
                 Modifier.fillMaxWidth().onSizeChanged { contentDp = with(density) { it.height.toDp().value } + CLOCK_TOP_OFFSET.value },
-                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                ClockHeader(state)
-                Spacer(Modifier.height(12.dp))
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { ClockHeader(state) }
+                Spacer(Modifier.height(Tokens.Section))
+                SectionHeader("DAY")
+                Spacer(Modifier.height(4.dp))
                 DayTimeline(state.timeline, state.reminderDots, TimelineGeometry.fillStyle(state.presence))
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(Tokens.Section))
                 StepsRow(state.steps, state.stepGoal, onRequestStepsPermission)
+                habitsLine(state.habits)?.let {
+                    Spacer(Modifier.height(4.dp))
+                    Text(it, style = Type.body, color = LocalPalette.current.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Spacer(Modifier.height(Tokens.Section))
+                SectionHeader("TODAY")
             }
-            Spacer(Modifier.height(12.dp))
-            // Rail and the two squares form one group: equal gaps left, between and right; the rail spans the squares' height.
+            Spacer(Modifier.height(8.dp))
+            // Rail on the left margin, boxes fill the rest up to the right margin; the rail spreads over the boxes' height.
             BoxWithConstraints(Modifier.fillMaxWidth().height(rowHeight)) {
-                val railMin = 56.dp * 4 + 6.dp * 3
-                val square = minOf((rowHeight - 10.dp) / 2, maxWidth - 56.dp - 30.dp, 150.dp).coerceAtLeast(64.dp)
-                val groupH = maxOf(square * 2 + 10.dp, railMin)
-                Row(
-                    Modifier.fillMaxWidth().height(groupH).align(Alignment.Center),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    SideRail(art, onOpenHabits, onOpenWalkman, onOpenMoments, momentsNew, Modifier.fillMaxHeight())
-                    Column(Modifier.width(square), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        MoodWidget(moodScore, state.moodPrompt, onOpenMood, Modifier.size(square))
-                        PhotoWidget(photoStore, Modifier.size(square))
+                val fontScale = density.fontScale
+                val lay = HomeLayoutMath.compute(maxWidth.value, rowHeight.value, fontScale)
+                Row(Modifier.fillMaxWidth().height(lay.groupHeight.dp).align(Alignment.Center)) {
+                    SideRail(art, onOpenHabits, onOpenWalkman, onOpenMoments, momentsNew, lay.rail.dp, Modifier.fillMaxHeight())
+                    Spacer(Modifier.width(lay.gutter.dp))
+                    Column(Modifier.weight(1f).padding(top = lay.boxTop.dp), verticalArrangement = Arrangement.spacedBy(lay.boxGap.dp)) {
+                        MoodWidget(moodScore, state.moodPrompt, onOpenMood, Modifier.fillMaxWidth().height(lay.boxHeight.dp))
+                        PhotoWidget(photoStore, Modifier.fillMaxWidth().height(lay.boxHeight.dp))
                     }
                 }
             }
@@ -252,7 +265,7 @@ private fun PageDots(count: Int, current: Int, modifier: Modifier = Modifier) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         repeat(count) { i ->
             Box(
-                Modifier.size(7.dp).border(1.dp, p.ink, CircleShape)
+                Modifier.size(7.dp).border(Tokens.Hairline, p.ink, CircleShape)
                     .background(if (i == current) p.ink else p.background, CircleShape),
             )
         }
@@ -261,20 +274,26 @@ private fun PageDots(count: Int, current: Int, modifier: Modifier = Modifier) {
 
 @Composable
 private fun DockRow(dock: List<DockItem>, onLaunch: (AppEntry) -> Unit) {
-    // Equal shares of the row (not fixed 72.dp slots), so four items fit the 280.dp usable on a 320.dp screen.
+    val ink = LocalPalette.current.ink
+    // Equal shares of the row (not fixed slots), so four items fit the 232.dp usable on a 280.dp screen.
     Row(Modifier.fillMaxWidth()) {
         dock.forEach { item ->
             Column(
                 Modifier.weight(1f).clickable(role = Role.Button) { onLaunch(item.app) },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                AppIcon(item.app.packageName, Modifier.size(40.dp))
+                Box(
+                    Modifier.size(DOCK_TILE).border(Tokens.Hairline, ink, RoundedCornerShape(Tokens.TileCorner)),
+                    contentAlignment = Alignment.Center,
+                ) { AppIcon(item.app.packageName, Modifier.size(DOCK_TILE - 16.dp)) }
                 Spacer(Modifier.height(6.dp))
-                Text(item.label, style = MaterialTheme.typography.labelSmall, color = LocalPalette.current.ink, maxLines = 1)
+                Text(item.label.lowercase(Locale.ROOT), style = Type.label, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
 }
+
+private val DOCK_TILE = 52.dp
 
 /** The app's own icon, drawn as-is (images may be coloured). */
 @Composable
@@ -298,17 +317,16 @@ private fun BottomBar(
     onTogglePresence: () -> Unit,
 ) {
     val ink = LocalPalette.current.ink
-    val label = MaterialTheme.typography.labelLarge
+    val label = Type.label
+    // ALL APPS shares the lower pill's 48dp row and its baseline.
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-        Text(
-            "ALL APPS →",
-            style = label,
-            color = ink,
-            modifier = Modifier.clickable(role = Role.Button, onClick = onAllApps).padding(vertical = 4.dp),
-        )
+        Box(
+            Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onAllApps),
+            contentAlignment = Alignment.CenterStart,
+        ) { Text("ALL APPS →", style = Type.labelStrong, color = ink) }
         Spacer(Modifier.weight(1f))
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (state.saveFailed) Text("COULD NOT SAVE", style = MaterialTheme.typography.labelSmall, color = ink)
+        Column(horizontalAlignment = Alignment.End) {
+            if (state.saveFailed) Text("COULD NOT SAVE", style = label, color = ink)
             TwoWayPill(
                 left = "AWAKE",
                 right = "SLEEP",
@@ -333,7 +351,7 @@ private fun BottomBar(
 @Composable
 private fun Countdown(seconds: Long, style: TextStyle, onCancel: () -> Unit) {
     val ink = LocalPalette.current.ink
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("NORMAL IN $seconds…", style = style, color = ink)
         Spacer(Modifier.width(12.dp))
         Text(

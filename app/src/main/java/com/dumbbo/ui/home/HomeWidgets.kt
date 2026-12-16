@@ -60,6 +60,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dumbbo.data.PhotoStore
 import com.dumbbo.ui.theme.LocalPalette
+import com.dumbbo.ui.theme.Tokens
+import com.dumbbo.ui.theme.Type
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -75,21 +77,20 @@ internal fun moodLevel(score: Double?): Int = when {
     else -> 0
 }
 
-private val RAIL_BOX = 56.dp
 
 /** Left column of small icons: habits, the playing art (opens the Walkman page) and Google search. */
 @Composable
-internal fun SideRail(art: Bitmap?, onHabits: () -> Unit, onWalkman: () -> Unit, onMoments: () -> Unit, momentsNew: Boolean, modifier: Modifier = Modifier) {
+internal fun SideRail(art: Bitmap?, onHabits: () -> Unit, onWalkman: () -> Unit, onMoments: () -> Unit, momentsNew: Boolean, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     Column(modifier, verticalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween) {
-        RailBox("Habits", onHabits) { Text("●●●", fontSize = 12.sp, color = LocalPalette.current.ink, letterSpacing = 1.sp) }
-        RailBox("Open Walkman", onWalkman) {
+        RailBox("Habits", size, onHabits) { Text("●●●", style = Type.label, color = LocalPalette.current.ink) }
+        RailBox("Open Walkman", size, onWalkman) {
             if (art != null) Image(art.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            else Text("♪", fontSize = 22.sp, color = LocalPalette.current.ink)
+            else Text("♪", fontSize = Tokens.Glyph, color = LocalPalette.current.ink)
         }
-        RailBox(if (momentsNew) "Moments, new" else "Moments", onMoments) { MomentsRailIcon(momentsNew) }
-        RailBox("Google search", { openGoogle(context) }) {
-            Text("G", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = LocalPalette.current.ink)
+        RailBox(if (momentsNew) "Moments, new" else "Moments", size, onMoments) { MomentsRailIcon(momentsNew) }
+        RailBox("Google search", size, { openGoogle(context) }) {
+            Text("G", fontSize = Tokens.Glyph, fontWeight = FontWeight.Bold, color = LocalPalette.current.ink)
         }
     }
 }
@@ -100,18 +101,18 @@ internal fun MomentsRailIcon(isNew: Boolean) {
     val ink = LocalPalette.current.ink
     Box(Modifier.fillMaxSize()) {
         Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
-            Text("M", fontFamily = com.dumbbo.ui.theme.MonoFont, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = ink)
-            Image(androidx.compose.ui.res.painterResource(com.dumbbo.R.drawable.pikachu), null, Modifier.size(20.dp), contentScale = ContentScale.Fit)
+            Text("M", fontFamily = com.dumbbo.ui.theme.MonoFont, fontSize = Tokens.Glyph, fontWeight = FontWeight.Bold, color = ink)
+            Image(androidx.compose.ui.res.painterResource(com.dumbbo.R.drawable.pikachu), null, Modifier.size(16.dp), contentScale = ContentScale.Fit)
         }
-        if (isNew) Text("●", fontSize = 9.sp, color = ink, modifier = Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 4.dp))
+        if (isNew) Text("●", style = Type.label, color = ink, modifier = Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 4.dp))
     }
 }
 
 @Composable
-private fun RailBox(description: String, onClick: () -> Unit, content: @Composable () -> Unit) {
+private fun RailBox(description: String, size: androidx.compose.ui.unit.Dp, onClick: () -> Unit, content: @Composable () -> Unit) {
     val p = LocalPalette.current
     Box(
-        Modifier.size(RAIL_BOX).border(1.dp, p.ink).clickable(role = Role.Button, onClickLabel = description, onClick = onClick),
+        Modifier.size(size).border(Tokens.Hairline, p.ink).clickable(role = Role.Button, onClickLabel = description, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { content() }
 }
@@ -159,7 +160,7 @@ internal fun MoodWidget(score: Double?, prompt: Boolean, onClick: () -> Unit, mo
     val p = LocalPalette.current
     val level = moodLevel(score)
     Column(
-        modifier.border(1.dp, p.ink).clickable(role = Role.Button, onClick = onClick).padding(8.dp),
+        modifier.border(Tokens.Emphasis, p.ink).clickable(role = Role.Button, onClick = onClick).padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -177,7 +178,7 @@ internal fun MoodWidget(score: Double?, prompt: Boolean, onClick: () -> Unit, mo
         }
         Text(
             (if (score == null) "MOOD" else com.dumbbo.domain.MoodMath.nearestWord(score).name.uppercase()) + (if (prompt) " ●" else ""),
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = p.ink, textAlign = TextAlign.Center, maxLines = 1,
+            style = Type.bodyStrong, color = p.ink, textAlign = TextAlign.Center, maxLines = 1,
         )
     }
 }
@@ -208,7 +209,7 @@ internal fun PhotoWidget(store: PhotoStore, modifier: Modifier = Modifier) {
     val current = files.getOrNull(index % files.size.coerceAtLeast(1))
     val bitmap by produceState<Bitmap?>(null, current) { value = current?.let { withContext(Dispatchers.IO) { PhotoStore.decode(it) } } }
     Box(
-        modifier.border(1.dp, p.ink).combinedClickable(
+        modifier.border(Tokens.Hairline, p.ink).combinedClickable(
             role = Role.Button,
             onClick = { if (files.size > 1) index = (index + 1) % files.size else pick() },
             onLongClick = pick,
@@ -216,7 +217,7 @@ internal fun PhotoWidget(store: PhotoStore, modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center,
     ) {
         val b = bitmap
-        if (b != null) Image(b.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-        else Text("TAP TO ADD PHOTOS", style = MaterialTheme.typography.labelSmall, color = p.ink, textAlign = TextAlign.Center, modifier = Modifier.padding(8.dp))
+        if (b != null) Image(b.asImageBitmap(), null, Modifier.fillMaxSize().padding(6.dp), contentScale = ContentScale.Fit)
+        else Text("TAP TO ADD PHOTOS", style = Type.label, color = p.ink, textAlign = TextAlign.Center, modifier = Modifier.padding(8.dp))
     }
 }

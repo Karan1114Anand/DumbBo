@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.sp
 import com.dumbbo.domain.StepDots
 import com.dumbbo.domain.StepsResult
 import com.dumbbo.ui.theme.LocalPalette
-import com.dumbbo.ui.theme.MonoFont
+import com.dumbbo.ui.theme.Type
 
 internal fun stepsText(steps: StepsResult?, goal: Int): String = when (steps) {
     null -> "STEPS: ..."
@@ -37,6 +37,14 @@ internal fun stepsText(steps: StepsResult?, goal: Int): String = when (steps) {
 
 private val DOT = 12.dp
 
+/** `HABITS: done / scheduled today   STREAK: best`; null when no habit is scheduled today. */
+internal fun habitsLine(rows: List<HabitRow>): String? {
+    val scheduled = rows.filter { it.dots.lastOrNull().let { d -> d != null && d != com.dumbbo.domain.DotState.OFF } }
+    if (scheduled.isEmpty()) return null
+    val done = scheduled.count { it.dots.last() == com.dumbbo.domain.DotState.DONE }
+    return "HABITS: $done / ${scheduled.size}   STREAK: ${rows.maxOf { it.streak }}"
+}
+
 @Composable
 fun StepsRow(steps: StepsResult?, goal: Int, onRequestPermission: () -> Unit, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
@@ -46,7 +54,7 @@ fun StepsRow(steps: StepsResult?, goal: Int, onRequestPermission: () -> Unit, mo
         modifier.fillMaxWidth().let {
             if (needsPermission) it.heightIn(min = 48.dp).clickable(onClick = onRequestPermission) else it
         },
-        horizontalAlignment = Alignment.CenterHorizontally,
+        horizontalAlignment = Alignment.Start,
         verticalArrangement = Arrangement.Center,
     ) {
         Row(Modifier.fillMaxWidth()) {
@@ -61,6 +69,6 @@ fun StepsRow(steps: StepsResult?, goal: Int, onRequestPermission: () -> Unit, mo
             }
         }
         Spacer(Modifier.height(8.dp))
-        Text(stepsText(steps, goal), style = TextStyle(fontFamily = MonoFont, fontSize = 12.sp), color = p.ink, textAlign = TextAlign.Center)
+        Text(stepsText(steps, goal), style = Type.body, color = p.ink, maxLines = 1)
     }
 }
