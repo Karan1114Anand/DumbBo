@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/hero.svg" alt="DumbBo home, Walkman and Moments pages" width="100%">
+  <img src="docs/branding/logo.png" alt="DumbBo logo" width="96">
 </p>
 
 <h1 align="center">DumbBo</h1>
@@ -10,8 +10,18 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Karan1114Anand/DumbBo/releases/download/latest/DumbBo.apk"><b>Download the latest APK</b></a>
-  &nbsp;·&nbsp; Android 15 or newer &nbsp;·&nbsp; sideloaded, not on the Play Store
+  <a href="https://github.com/Karan1114Anand/DumbBo/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/Karan1114Anand/DumbBo?style=flat-square&color=black"></a>
+  <img alt="license" src="https://img.shields.io/badge/license-MIT-black?style=flat-square">
+  <img alt="platform" src="https://img.shields.io/badge/platform-Android-black?style=flat-square">
+  <img alt="min android" src="https://img.shields.io/badge/Android-15%2B-black?style=flat-square">
+</p>
+
+<p align="center">
+  <a href="https://github.com/Karan1114Anand/DumbBo/releases/latest"><img alt="Download APK" src="https://img.shields.io/badge/Download-APK-black?style=for-the-badge&logo=android&logoColor=white"></a>
+</p>
+
+<p align="center">
+  <img src="docs/images/hero.svg" alt="DumbBo home, Walkman and Moments pages" width="100%">
 </p>
 
 > The pictures in this guide are drawings of the screens, not photographs of a phone.
@@ -36,6 +46,11 @@
 ## 1. Install
 
 <p align="center"><img src="docs/images/install.svg" alt="Four install steps" width="100%"></p>
+
+1. Open the [latest release](https://github.com/Karan1114Anand/DumbBo/releases/latest) on your phone and download the `.apk` file.
+2. Check the file against the SHA-256 listed in the release notes (`sha256sum DumbBo-*.apk` on a computer, or any hash app on the phone).
+3. Open the file. Android will ask you to allow installs from this source (Chrome, Files, or whichever app you used). Turn that on for that app only.
+4. Install, open DumbBo and follow the setup. Choose Launcher mode or Moments only.
 
 Every push to `main` builds a new APK, published as the `latest` release. All builds use the same signing key, so a new build installs over the old one and keeps your data.
 
@@ -196,6 +211,8 @@ For GitHub builds, add the same two values as repository secrets named `SUPABASE
 
 Run the unit tests with `./gradlew testDebugUnitTest`.
 
+Release builds are signed with the key in the `CI_KEYSTORE` environment variable (see `app/build.gradle.kts`). The key is not in the repository.
+
 **Releases.** The workflow in `.github/workflows/` builds on every push to `main` except docs-only changes, and replaces the `latest` release. The version is `0.1.<run number>`, so each build upgrades the one before.
 
 ---
@@ -207,6 +224,31 @@ Run the unit tests with `./gradlew testDebugUnitTest`.
 
 ## Docs
 
-- Design and requirements: `docs/superpowers/specs/`
 - Test checklists for each feature: `docs/testing/`
 - Moments server setup: `supabase/README.md`
+
+---
+
+## Tech stack
+
+Kotlin, Jetpack Compose (Material 3), DataStore, WorkManager, CameraX, Health Connect, Supabase (Moments storage only). Min SDK 35, target SDK 37.
+
+## Project structure
+
+```
+app/src/main/java/com/dumbbo/
+  app/      receivers, schedulers, notification listener
+  data/     stores, repositories, Moments backend client
+  domain/   plain Kotlin logic (modes, habits, mood, crypto)
+  ui/       Compose screens and widgets
+docs/       screen drawings, branding, test checklists
+supabase/   schema and setup for the Moments backend
+```
+
+## Security
+
+See [SECURITY.md](SECURITY.md) for how to report a problem. The Supabase key used by the app is the public anon key, protected by row-level rules in `supabase/schema.sql`.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
