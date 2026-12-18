@@ -1,10 +1,14 @@
 .sdk/
 build/
 .gradle/
-local.properties
-dist/
-.superpowers/
 .kotlin/
+.idea/
+local.properties
+.superpowers/
+dist/
 *.jks
 *.keystore
 *.apk
+.env
+.DS_Store
+*.log
