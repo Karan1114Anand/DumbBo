@@ -102,7 +102,7 @@ fun MomentsPage(
                         )
                         CamPill("Turn on Moments", "TURN ON", true, onTurnOn, Modifier.fillMaxWidth())
                     }
-                    else -> EnabledContent(state, active, onSeen, onPost, onUnsend, onResetIdentity, onRefresh, nowMillis, recipients, onLoadRecipients, onCloseRecipients, asleep)
+                    else -> EnabledContent(state, active, onOpenFriends, onSeen, onPost, onUnsend, onResetIdentity, onRefresh, nowMillis, recipients, onLoadRecipients, onCloseRecipients, asleep)
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -118,6 +118,7 @@ internal fun body() = androidx.compose.ui.text.TextStyle(fontFamily = MonoFont, 
 private fun androidx.compose.foundation.layout.ColumnScope.EnabledContent(
     state: MomentsUiState,
     active: Boolean,
+    onOpenFriends: () -> Unit,
     onSeen: (String) -> Unit,
     onPost: (() -> Unit)?,
     onUnsend: (String, UnsendTarget) -> Unit,
@@ -165,7 +166,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.EnabledContent(
 
     state.status?.let { msg ->
         Text(msg, style = body().copy(fontWeight = FontWeight.Bold), color = p.ink)
-        if (state.sessionLost) ResetIdentity(onResetIdentity) else CamPill("Retry", "RETRY", true, onRefresh)
+        if (state.sessionLost) CamPill("Sign in", "SIGN IN", true, onOpenFriends) else CamPill("Retry", "RETRY", true, onRefresh)
     }
 
     // The polaroid comes out of the slot, slightly overlapping it.
@@ -176,7 +177,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.EnabledContent(
         val unseenCount = state.moments.count { it.moment.seenAtMillis == null }
         Polaroid(
             rear = current.rear, selfie = current.selfie,
-            caption = MomentsLogic.caption(current.senderNickname, now - current.moment.createdAtMillis),
+            caption = MomentsLogic.caption(current.senderNickname, now - current.moment.createdAtMillis, current.groupName),
             stacked = unseenCount > 1,
             modifier = Modifier.align(Alignment.CenterHorizontally).offset(y = (-14).dp),
         )

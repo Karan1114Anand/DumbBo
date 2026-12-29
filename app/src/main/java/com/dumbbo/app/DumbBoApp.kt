@@ -17,6 +17,9 @@ import com.dumbbo.data.HealthConnectSteps
 import com.dumbbo.BuildConfig
 import com.dumbbo.data.ImagePrep
 import com.dumbbo.data.InstalledApps
+import com.dumbbo.data.DataStoreUsageStore
+import com.dumbbo.data.UsageTracker
+import com.dumbbo.data.usagePost
 import com.dumbbo.data.moments.DataStoreMomentMetaStore
 import com.dumbbo.data.moments.DataStoreSessionStore
 import com.dumbbo.data.moments.KeystoreIdentityStore
@@ -94,6 +97,12 @@ private val Context.momentsMetaDataStore by preferencesDataStore(
     corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
 )
 
+/** Usage counts not yet reported. */
+private val Context.usageDataStore by preferencesDataStore(
+    name = "usage",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+)
+
 /** Mood/water pending flags live in their own file. */
 private val Context.pendingDataStore by preferencesDataStore(
     name = "pending",
@@ -143,10 +152,33 @@ class DumbBoApp : Application() {
             backend = SupabaseMomentBackend(supabaseConfig, auth, transport),
             friends = friendStore,
             identity = KeystoreIdentityStore(java.io.File(filesDir, "moments_identity")),
+            auth = auth,
             meta = DataStoreMomentMetaStore(momentsMetaDataStore),
             cacheRoot = java.io.File(cacheDir, "moments"),
             prepareImage = ImagePrep::prepare,
+            onReceived = { n -> countUsage { recordReceived(n) } },
         )
+    }
+
+    /** Anonymous install and Moments counts (supabase/usage.sql). Does nothing when unconfigured. */
+    val usage: UsageTracker by lazy {
+        UsageTracker(
+            DataStoreUsageStore(usageDataStore), usagePost(supabaseConfig, UrlConnectionTransport()),
+            BuildConfig.VERSION_NAME, clock,
+        )
+    }
+
+    /** Records and then sends what is due, off the main thread. Never throws. */
+    fun countUsage(record: suspend UsageTracker.() -> Unit) {
+        appScope.launch(Dispatchers.IO) {
+            try {
+                usage.record()
+                usage.flush()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
     }
 
     val pendingStore: PendingStore by lazy { DataStorePendingStore(pendingDataStore) }
@@ -226,6 +258,7 @@ class DumbBoApp : Application() {
 
     /** A Moment was sent: today needs no nudge any more. */
     fun onMomentPosted() {
+        countUsage { recordSent() }
         appScope.launch(Dispatchers.Default) {
             val today = java.time.LocalDate.now(clock).toEpochDay()
             settings.tryUpdate { it.copy(lastPostDay = today) }

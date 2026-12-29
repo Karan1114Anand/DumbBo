@@ -10,10 +10,15 @@ import java.time.Instant
 /** Shared fake Supabase: several [FakeBackend] users talk to one of these. */
 class FakeServer {
     var nowMs = 1_800_000_000_000L
-    class Row(val id: String, val sender: String, val createdMs: Long)
+    class Row(val id: String, val sender: String, val createdMs: Long, val groupId: String? = null)
+    class Grp(var name: String, var adminId: String, val members: MutableList<String>)
     class Rec(val momentId: String, val recipient: String, val wrapped: String, var seenMs: Long? = null)
-    val profiles = mutableMapOf<String, Pair<String, String>>() // uid -> (nickname, pubkey b64)
+    val profiles = mutableMapOf<String, RemoteProfile>()
     val friendships = mutableSetOf<Pair<String, String>>()
+    val requests = mutableSetOf<Pair<String, String>>() // from -> to
+    val groups = mutableMapOf<String, Grp>()
+    fun befriend(a: String, b: String) { friendships += a to b; friendships += b to a; requests -= a to b; requests -= b to a }
+    fun summary(uid: String) = profiles.getValue(uid).let { UserSummary(uid, it.username, it.name, it.publicKey) }
     val moments = mutableMapOf<String, Row>()
     val recs = mutableListOf<Rec>()
     val blobs = mutableMapOf<String, ByteArray>() // "sender/moment/file"
@@ -30,29 +35,60 @@ class FakeBackend(private val s: FakeServer, private val me: String) : MomentBac
     override suspend fun myUserId(): HttpResult<String> = HttpResult.Ok(me)
     var resets = 0
     override suspend fun resetSession(): Boolean { resets++; return true }
-    override suspend fun upsertProfile(publicKey: String, nickname: String) = net {
-        s.profiles[me] = nickname to publicKey; HttpResult.Ok(Unit)
+    private fun ok() = HttpResult.Ok(Unit)
+    override suspend fun profile() = net { HttpResult.Ok(s.profiles[me]) }
+    override suspend fun usernameAvailable(username: String) = net {
+        HttpResult.Ok(s.profiles.none { it.key != me && it.value.username == username })
     }
-    override suspend fun sendFriendRequest(friendId: String) = net {
-        if (!s.friendships.add(me to friendId)) httpError(409, "dup") else HttpResult.Ok(Unit)
+    override suspend fun saveProfile(username: String, name: String, phone: String?, searchable: Boolean, publicKey: String) = net {
+        if (s.profiles.any { it.key != me && it.value.username == username }) return@net httpError(409, "duplicate")
+        s.profiles[me] = RemoteProfile(me, username, name, phone, "$username@x.io", searchable, publicKey); ok()
     }
-    override suspend fun incomingRequests() = net {
+    override suspend fun setPublicKey(publicKey: String) = net {
+        s.profiles[me]?.let { s.profiles[me] = RemoteProfile(me, it.username, it.name, it.phone, it.email, it.searchable, publicKey) }; ok()
+    }
+    override suspend fun search(query: String) = net {
+        HttpResult.Ok(s.profiles.values.filter { it.userId != me && it.searchable && query in listOf(it.username, it.email, it.phone) }.map { s.summary(it.userId) })
+    }
+    override suspend fun sendRequest(userId: String) = net {
+        when {
+            (me to userId) in s.friendships -> HttpResult.Ok("friends")
+            (userId to me) in s.requests -> { s.befriend(me, userId); HttpResult.Ok("accepted") }
+            else -> { s.requests += me to userId; HttpResult.Ok("sent") }
+        }
+    }
+    override suspend fun cancelRequest(userId: String) = net { s.requests -= me to userId; ok() }
+    override suspend fun declineRequest(userId: String) = net { s.requests -= userId to me; ok() }
+    override suspend fun acceptRequest(userId: String) = net {
+        if ((userId to me) !in s.requests) return@net httpError(400, "no_request")
+        if (s.friendships.count { it.first == me } >= 25 || s.friendships.count { it.first == userId } >= 25) return@net httpError(400, """{"message":"friend_limit"}""")
+        s.befriend(me, userId); ok()
+    }
+    override suspend fun removeFriend(userId: String) = net {
+        s.friendships.remove(me to userId); s.friendships.remove(userId to me); ok()
+    }
+    override suspend fun friends() = net { HttpResult.Ok(s.friendships.filter { it.first == me }.map { s.summary(it.second) }) }
+    override suspend fun requests() = net {
         HttpResult.Ok(
-            s.friendships.filter { it.second == me && (me to it.first) !in s.friendships }.mapNotNull { (u, _) ->
-                s.profiles[u]?.let { IncomingRequest(u, it.first, it.second) }
-            },
+            s.requests.filter { it.second == me }.map { RemoteRequest(s.summary(it.first), true) } +
+                s.requests.filter { it.first == me }.map { RemoteRequest(s.summary(it.second), false) },
         )
     }
-    override suspend fun acceptRequest(friendId: String) = sendFriendRequest(friendId)
-    override suspend fun removeFriend(friendId: String) = net {
-        s.friendships.remove(me to friendId); s.friendships.remove(friendId to me); HttpResult.Ok(Unit)
+    override suspend fun groups() = net {
+        HttpResult.Ok(s.groups.filter { me in it.value.members }.map { (id, g) -> RemoteGroup(id, g.name, g.adminId, g.members.map { s.summary(it) }) })
     }
-    override suspend fun friendProfile(userId: String) = net {
-        HttpResult.Ok(s.profiles[userId]?.let { RemoteProfile(userId, it.first, it.second) })
+    override suspend fun createGroup(name: String, memberIds: List<String>) = net {
+        val id = java.util.UUID.randomUUID().toString()
+        s.groups[id] = FakeServer.Grp(name, me, (listOf(me) + memberIds).toMutableList()); HttpResult.Ok(id)
     }
-    override suspend fun createMoment(id: String, selfie: ByteArray, rear: ByteArray, wraps: Map<String, String>) = net {
+    override suspend fun addMembers(groupId: String, memberIds: List<String>) = net { s.groups.getValue(groupId).members += memberIds; ok() }
+    override suspend fun removeMember(groupId: String, userId: String) = net { s.groups.getValue(groupId).members -= userId; ok() }
+    override suspend fun leaveGroup(groupId: String) = net { s.groups.getValue(groupId).members -= me; ok() }
+    override suspend fun renameGroup(groupId: String, name: String) = net { s.groups.getValue(groupId).name = name; ok() }
+    override suspend fun deleteGroup(groupId: String) = net { s.groups.remove(groupId); ok() }
+    override suspend fun createMoment(id: String, selfie: ByteArray, rear: ByteArray, wraps: Map<String, String>, groupId: String?) = net {
         if (s.failUpload) return@net httpError(500, "upload")
-        s.moments[id] = FakeServer.Row(id, me, s.nowMs)
+        s.moments[id] = FakeServer.Row(id, me, s.nowMs, groupId)
         s.blobs["$me/$id/selfie.bin"] = selfie
         s.blobs["$me/$id/rear.bin"] = rear
         wraps.forEach { (r, w) -> s.recs += FakeServer.Rec(id, r, w) }
@@ -64,7 +100,7 @@ class FakeBackend(private val s: FakeServer, private val me: String) : MomentBac
                 val m = s.moments.getValue(it.momentId)
                 RemoteMoment(
                     it.momentId, m.sender, Instant.ofEpochMilli(m.createdMs).toString(),
-                    it.seenMs?.let { ms -> Instant.ofEpochMilli(ms).toString() }, it.wrapped,
+                    it.seenMs?.let { ms -> Instant.ofEpochMilli(ms).toString() }, it.wrapped, m.groupId,
                 )
             },
         )
@@ -116,4 +152,30 @@ class InMemoryFriendStore : FriendStore {
         st.value = fs.map { if (it.id == id) it.copy(close = close) else it } to cs; return true
     }
     override suspend fun setCustom(ids: Set<String>): Boolean { st.value = st.value.first to ids; return true }
+    override suspend fun replaceAll(friends: List<Friend>): Boolean {
+        val (fs, cs) = st.value
+        val close = fs.filter { it.close }.map { it.id }.toSet()
+        st.value = friends.map { if (it.id in close) it.copy(close = true) else it } to cs.filter { id -> friends.any { it.id == id } }.toSet()
+        return true
+    }
+}
+
+class FakeAccount(private val uid: String) : AccountAuth {
+    var session: Session? = Session("A", "R", uid, Long.MAX_VALUE / 2)
+    var result: HttpResult<Unit> = HttpResult.Ok(Unit)
+    val calls = mutableListOf<String>()
+    override var onSessionLost: () -> Unit = {}
+    private fun done(name: String): HttpResult<Unit> {
+        calls += name
+        if (result is HttpResult.Ok) session = Session("A", "R", uid, Long.MAX_VALUE / 2)
+        return result
+    }
+    override suspend fun current() = session
+    override suspend fun signUpEmail(email: String, password: String): HttpResult<Boolean> { calls += "signUp $email"; return result.map { true } }
+    override suspend fun verifyEmailCode(email: String, code: String) = done("verify $email $code")
+    override suspend fun signInEmail(email: String, password: String) = done("signIn $email")
+    override suspend fun requestPasswordReset(email: String): HttpResult<Unit> { calls += "recover $email"; return result }
+    override suspend fun resetPassword(email: String, code: String, newPassword: String) = done("reset $email $code")
+    override suspend fun signInGoogle(idToken: String, nonce: String?) = done("google")
+    override suspend fun signOut(): Boolean { calls += "signOut"; session = null; return true }
 }

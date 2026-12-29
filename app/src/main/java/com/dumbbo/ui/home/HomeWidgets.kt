@@ -1,5 +1,7 @@
 package com.dumbbo.ui.home
 
+import com.dumbbo.ui.apps.LocalCharacter
+import com.dumbbo.ui.apps.drawableRes
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -95,14 +97,14 @@ internal fun SideRail(art: Bitmap?, onHabits: () -> Unit, onWalkman: () -> Unit,
     }
 }
 
-/** Outlined-square content: a mono `M`, a tiny Pikachu (full colour) and a `●` while something is new. */
+/** Outlined-square content: a mono `M`, the tiny chosen character (full colour) and a `●` while something is new. */
 @Composable
 internal fun MomentsRailIcon(isNew: Boolean) {
     val ink = LocalPalette.current.ink
     Box(Modifier.fillMaxSize()) {
         Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
             Text("M", fontFamily = com.dumbbo.ui.theme.MonoFont, fontSize = Tokens.Glyph, fontWeight = FontWeight.Bold, color = ink)
-            Image(androidx.compose.ui.res.painterResource(com.dumbbo.R.drawable.pikachu), null, Modifier.size(16.dp), contentScale = ContentScale.Fit)
+            Image(androidx.compose.ui.res.painterResource(LocalCharacter.current.drawableRes), null, Modifier.size(16.dp), contentScale = ContentScale.Fit)
         }
         if (isNew) Text("●", style = Type.label, color = ink, modifier = Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 4.dp))
     }
@@ -154,7 +156,7 @@ internal fun SlideOverlay(visible: Boolean, onClose: () -> Unit, content: @Compo
     }
 }
 
-/** Square Pikachu widget whose colour and caption follow [score] (the latest day's average mood). Tap opens the check-in. */
+/** Square character widget whose colour and caption follow [score] (the latest day's average mood). Tap opens the check-in. */
 @Composable
 internal fun MoodWidget(score: Double?, prompt: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
@@ -165,7 +167,7 @@ internal fun MoodWidget(score: Double?, prompt: Boolean, onClick: () -> Unit, mo
     ) {
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             Image(
-                androidx.compose.ui.res.painterResource(com.dumbbo.R.drawable.pikachu),
+                androidx.compose.ui.res.painterResource(LocalCharacter.current.drawableRes),
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(0.6f),

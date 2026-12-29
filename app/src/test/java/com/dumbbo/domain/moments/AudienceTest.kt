@@ -30,10 +30,10 @@ class AudienceTest {
     @Test fun noFriends() = assertEquals(emptyList<String>(), Audience.resolve(AudienceKind.ALL, emptyList(), emptySet()))
 
     @Test fun cap() {
-        assertEquals(10, Audience.MAX_FRIENDS)
-        assertTrue(Audience.canAdd(9))
-        assertFalse(Audience.canAdd(10))
-        assertFalse(Audience.canAdd(11))
+        assertEquals(25, Audience.MAX_FRIENDS)
+        assertTrue(Audience.canAdd(24))
+        assertFalse(Audience.canAdd(25))
+        assertFalse(Audience.canAdd(26))
         assertTrue(Audience.canAdd(0))
     }
 }

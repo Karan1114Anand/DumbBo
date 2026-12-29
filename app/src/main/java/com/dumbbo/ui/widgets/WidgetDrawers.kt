@@ -1,5 +1,7 @@
 package com.dumbbo.ui.widgets
 
+import com.dumbbo.domain.MascotCharacter
+import com.dumbbo.ui.apps.drawableRes
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -143,13 +145,13 @@ object WidgetDrawers {
 
     // ---- Mood box (MoodWidget) ----
 
-    fun mood(k: Kit, context: Context, score: Double?, prompt: Boolean) {
+    fun mood(k: Kit, context: Context, score: Double?, prompt: Boolean, character: MascotCharacter) {
         val u = k.u
         val pad = 8f * u
         val textH = 21f * u
         val area = RectF(pad, pad, k.w - pad, k.h - pad - textH)
         val level = WidgetMath.moodLevelOf(score)
-        val src = BitmapFactory.decodeResource(context.resources, R.drawable.pikachu, BitmapFactory.Options().apply { inScaled = false })
+        val src = BitmapFactory.decodeResource(context.resources, character.drawableRes, BitmapFactory.Options().apply { inScaled = false })
         if (src != null) {
             val maxW = area.width() * 0.6f
             val maxH = area.height() * 0.6f

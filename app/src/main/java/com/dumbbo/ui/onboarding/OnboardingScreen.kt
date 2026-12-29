@@ -85,14 +85,14 @@ fun OnboardingScreen(
                 Question("WHICH APPS STAY AVAILABLE?") { Body("LOADING APPS...") }
             } else when (state.step) {
                 OnboardingStep.MODE -> Question("HOW WILL YOU USE DUMBBO?") {
-                    Body("As your launcher: Home, apps, steps, mood, water, habits and Moments. Or only for Moments with friends. You can switch later in Settings.")
+                    Body("As your launcher: Home, apps, steps, mood, water, habits and Moments. Or only for Moments with friends. You can switch later in Settings. DumbBo reports a random install id, its version and daily counts of Moments sent and received. No names or content.")
                     Spacer(Modifier.height(16.dp))
                     Action("USE AS LAUNCHER", Modifier.fillMaxWidth(), filled = true) { vm.chooseMode(AppMode.LAUNCHER) }
                     Spacer(Modifier.height(12.dp))
                     Action("MOMENTS ONLY", Modifier.fillMaxWidth()) { vm.chooseMode(AppMode.MOMENTS_ONLY) }
                 }
                 OnboardingStep.MOMENTS -> Question("MOMENTS") {
-                    Body("Share a selfie and a rear photo with close friends. Photos are encrypted so only your friends can open them. Needs internet and camera.")
+                    Body("Share a selfie and a rear photo with close friends. Photos are encrypted so only the people you send to can open them. Needs a sign-in, internet and camera.")
                     Spacer(Modifier.height(8.dp))
                     if (momentsConfigured) CheckRow(if (state.momentsOn) "TURN ON MOMENTS: YES" else "TURN ON MOMENTS: NO", state.momentsOn) { vm.setMomentsOn(!state.momentsOn) }
                     else Body("MOMENTS IS NOT SET UP IN THIS BUILD.")

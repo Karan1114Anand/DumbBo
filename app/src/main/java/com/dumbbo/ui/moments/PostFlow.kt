@@ -46,6 +46,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.toArgb
+import com.dumbbo.data.GallerySaver
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -251,18 +257,21 @@ private fun ReviewStep(
     val p = LocalPalette.current
     val (frame, ink) = frameColors()
     val sending = state.send.phase == SendPhase.SENDING
-    val photos = remember(state.step) { vm.photos() }
+    val photos = remember(state.step, state.swapped) { vm.photos() }
     val check = state.check
-    val names = remember(state.audience, state.friends, state.customIds) {
-        PostLogic.recipientNames(state.audience, state.friends, state.customIds)
+    LaunchedEffect(Unit) { vm.loadGroups() }
+    val names = remember(state.audience, state.friends, state.customIds, state.group, state.myId) {
+        if (state.group != null) state.groupOthers.map { it.name.uppercase() }
+        else if (state.groupGone) emptyList()
+        else PostLogic.recipientNames(state.audience, state.friends, state.customIds)
     }
-    // Polaroid preview: rear is the picture, selfie a small inset (as on the Moments page).
+    // Polaroid preview: the "rear" slot is the picture, the "selfie" slot a small inset (as on the Moments page).
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Column(Modifier.fillMaxWidth().widthIn(max = 420.dp).background(frame).border(1.dp, p.ink).padding(10.dp)) {
             Box(Modifier.fillMaxWidth().aspectRatio(3f / 4f).border(1.dp, ink).background(frame)) {
                 photos.second?.let { Thumb(it, Modifier.fillMaxSize()) }
                 photos.first?.let {
-                    Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).size(width = 72.dp, height = 96.dp).background(frame).border(1.dp, ink).padding(3.dp)) {
+                    Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).fillMaxWidth(PostLogic.INSET_WIDTH).aspectRatio(3f / 4f).background(frame).border(1.dp, ink).padding(3.dp)) {
                         Thumb(it, Modifier.fillMaxSize())
                     }
                 }
@@ -273,13 +282,15 @@ private fun ReviewStep(
             )
         }
     }
+    PhotoActions(photos, state, vm, frame, ink, bold)
     Text("AUDIENCE", style = bold)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(AudienceKind.ALL to "ALL", AudienceKind.CLOSE to "CLOSE", AudienceKind.CUSTOM to "CUSTOM").forEach { (k, label) ->
-            Pill(label, state.audience == k) { vm.setAudience(k) }
+            Pill(label, state.groupId == null && state.audience == k) { vm.setAudience(k) }
         }
+        state.groups.forEach { g -> Pill(g.name.uppercase(), state.group?.id == g.id) { vm.setGroup(g.id) } }
     }
-    if (state.audience == AudienceKind.CUSTOM) {
+    if (state.groupId == null && state.audience == AudienceKind.CUSTOM) {
         if (state.friends.isEmpty()) Text("NO FRIENDS YET - ADD ONE FIRST", style = txt)
         state.friends.forEach { f ->
             val on = f.id in state.customIds
@@ -298,8 +309,7 @@ private fun ReviewStep(
     }
     check.message?.let { Text(it, style = bold) }
     state.send.message?.let { Text(it, style = bold) }
-    if (state.send.sessionLost) ResetIdentity(onResetIdentity)
-    val canSend = check.canSend && !sending && !asleep
+        val canSend = check.canSend && !sending && !asleep
     val label = if (asleep) PostLogic.SLEEP_TEXT else PostLogic.sendButtonLabel(state.send.phase, check.canSend, check.count)
     // Prominent SEND: inverted (filled) when active, dashed when not.
     val on = canSend
@@ -311,6 +321,33 @@ private fun ReviewStep(
         Text(label, style = bold.copy(fontSize = 16.sp), color = if (on) p.background else p.ink, textAlign = TextAlign.Center)
     }
     OutlineButton("RETAKE", { vm.retakeAll() }, Modifier.fillMaxWidth(), enabled = !sending)
+}
+
+/** SWAP (large picture and inset) and SAVE (the preview as shown, to the gallery). */
+@Composable
+private fun PhotoActions(
+    photos: Pair<ByteArray?, ByteArray?>, state: PostUiState, vm: PostViewModel,
+    frame: Color, ink: Color, bold: androidx.compose.ui.text.TextStyle,
+) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var saving by remember { mutableStateOf(false) }
+    var saved by remember(state.swapped) { mutableStateOf<Boolean?>(null) }
+    val (inset, large) = photos
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlineButton("SWAP", { vm.swap() }, Modifier.weight(1f), enabled = PostLogic.canSwap(state.step, state.send.phase))
+        OutlineButton(if (saving) "SAVING..." else "SAVE", {
+            if (!saving && inset != null && large != null) {
+                saving = true
+                saved = null
+                scope.launch {
+                    saved = withContext(Dispatchers.IO) { GallerySaver(ctx).save(large, inset, frame.toArgb(), ink.toArgb()) }
+                    saving = false
+                }
+            }
+        }, Modifier.weight(1f), enabled = !saving && inset != null && large != null)
+    }
+    saved?.let { Text(if (it) "SAVED" else "COULD NOT SAVE", style = bold) }
 }
 
 @Composable

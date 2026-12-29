@@ -34,3 +34,7 @@ const val ME = "11111111-1111-4111-8111-111111111111"
 const val FRIEND = "22222222-2222-4222-8222-222222222222"
 const val MOMENT = "33333333-3333-4333-8333-333333333333"
 const val URL = "https://x.supabase.test"
+
+/** Access token whose JWT payload carries is_anonymous, like Supabase's. */
+fun jwt(name: String, anonymous: Boolean): String =
+    "h." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString("""{"is_anonymous":$anonymous,"n":"$name"}""".toByteArray()) + ".s"

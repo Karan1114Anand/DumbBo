@@ -16,6 +16,9 @@ interface MomentMetaStore {
     suspend fun ownIds(): Set<String>
     suspend fun addOwn(id: String)
     suspend fun removeOwn(ids: Collection<String>)
+    /** The account the local data belongs to; null when unknown. */
+    suspend fun owner(): String?
+    suspend fun setOwner(userId: String)
     suspend fun clear()
 }
 
@@ -28,13 +31,17 @@ class InMemoryMomentMetaStore : MomentMetaStore {
     override suspend fun ownIds(): Set<String> = own.toSet()
     override suspend fun addOwn(id: String) { own += id }
     override suspend fun removeOwn(ids: Collection<String>) { own.removeAll(ids.toSet()) }
-    override suspend fun clear() { rec.clear(); own.clear() }
+    private var owner: String? = null
+    override suspend fun owner() = owner
+    override suspend fun setOwner(userId: String) { owner = userId }
+    override suspend fun clear() { rec.clear(); own.clear(); owner = null }
 }
 
 /** DataStore file "moments_meta". Read/write failures degrade to empty / no-op. */
 class DataStoreMomentMetaStore(private val store: DataStore<Preferences>) : MomentMetaStore {
     private val recKey = stringPreferencesKey("received")
     private val ownKey = stringPreferencesKey("own")
+    private val ownerKey = stringPreferencesKey("owner")
 
     private suspend fun read(): Preferences? = try {
         store.data.first()
@@ -77,5 +84,7 @@ class DataStoreMomentMetaStore(private val store: DataStore<Preferences>) : Mome
     override suspend fun removeOwn(ids: Collection<String>) = write {
         it.p[ownKey] = (decodeOwn(it.p[ownKey]) - ids.toSet()).joinToString("\n")
     }
+    override suspend fun owner() = read()?.get(ownerKey)
+    override suspend fun setOwner(userId: String) = write { it.p[ownerKey] = userId }
     override suspend fun clear() = write { it.p.clear() }
 }

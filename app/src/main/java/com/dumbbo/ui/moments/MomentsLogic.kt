@@ -21,9 +21,9 @@ object MomentsLogic {
         }
     }
 
-    /** Polaroid caption, e.g. `ANU · 2H`. */
-    fun caption(nickname: String, ageMs: Long): String =
-        "${nickname.ifBlank { "FRIEND" }.uppercase(Locale.ROOT)} · ${ageText(ageMs)}"
+    /** Polaroid caption, e.g. `ANU · 2H`, or `ANU · TRIP · 2H` for a group Moment. */
+    fun caption(nickname: String, ageMs: Long, group: String? = null): String =
+        listOfNotNull(nickname.ifBlank { "FRIEND" }, group, ageText(ageMs)).joinToString(" · ").uppercase(Locale.ROOT)
 
     fun yourLastText(ageMs: Long): String {
         val t = ageText(ageMs)
@@ -79,7 +79,7 @@ object MomentsLogic {
     fun stateText(r: HttpResult<*>): String = when (r) {
         HttpResult.NetworkError -> "NO CONNECTION"
         HttpResult.NotConfigured -> "NOT SIGNED IN"
-        HttpResult.SessionLost -> "SESSION LOST - RESET"
+        HttpResult.SessionLost -> "SIGN IN TO USE MOMENTS"
         else -> "COULD NOT LOAD - TRY AGAIN"
     }
 

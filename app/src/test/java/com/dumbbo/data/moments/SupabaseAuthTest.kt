@@ -19,19 +19,10 @@ class SupabaseAuthTest {
         assertTrue(t.requests.isEmpty())
     }
 
-    @Test fun firstUseSignsUpAnonymouslyAndPersists() = runBlocking {
-        val t = FakeTransport().apply { handler = { resp(200, sessionJson("A1")) } }
-        val store = MemSessionStore()
-        val s = auth(t, store).session()!!
-        assertEquals("A1", s.accessToken)
-        assertEquals(ME, s.userId)
-        assertEquals(now + 3_600_000, s.expiresAtMs)
-        val r = t.requests.single()
-        assertEquals("$URL/auth/v1/signup", r.url)
-        assertEquals("POST", r.method)
-        assertEquals("{}", String(r.body!!))
-        assertEquals("KEY", r.headers["apikey"])
-        assertEquals("A1", store.session!!.accessToken)
+    @Test fun noSessionIsSignedOutWithoutNetwork() = runBlocking {
+        val t = FakeTransport()
+        assertSame(HttpResult.SessionLost, auth(t).sessionResult())
+        assertTrue(t.requests.isEmpty())
     }
 
     @Test fun validSessionIsReusedWithoutNetwork() = runBlocking {
@@ -58,11 +49,16 @@ class SupabaseAuthTest {
         assertTrue(t.requests.isEmpty())
     }
 
-    @Test fun refreshFailureIsTypedAndDoesNotSignUpAgain() = runBlocking {
+    @Test fun rejectedRefreshDropsTheSessionAndNotifies() = runBlocking {
         val t = FakeTransport().apply { handler = { resp(400, "invalid refresh") } }
-        val a = auth(t, MemSessionStore(Session("A", "R", ME, now)))
+        val store = MemSessionStore(Session("A", "R", ME, now))
+        val a = auth(t, store)
+        var lost = 0
+        a.onSessionLost = { lost++ }
         assertSame(HttpResult.SessionLost, a.sessionResult())
-        assertSame(HttpResult.SessionLost, a.sessionResult()) // sticky, no network, never a new user
+        assertSame(HttpResult.SessionLost, a.sessionResult()) // no network, never a new user
+        assertNull(store.session)
+        assertEquals(1, lost)
         assertEquals(1, t.requests.size)
         assertTrue(t.requests.none { it.url.endsWith("/signup") })
     }
@@ -81,14 +77,12 @@ class SupabaseAuthTest {
         assertTrue(t.requests.isEmpty())
     }
 
-    @Test fun explicitResetAllowsNewSignUp() = runBlocking {
-        val t = FakeTransport().apply { handler = { resp(200, sessionJson("N1")) } }
-        val store = MemSessionStore(session = null, everExisted = true)
-        val a = auth(t, store)
-        assertSame(HttpResult.SessionLost, a.sessionResult())
+    @Test fun resetForgetsTheSession() = runBlocking {
+        val store = MemSessionStore(Session("A", "R", ME, now + 120_000))
+        val a = auth(FakeTransport(), store)
         assertTrue(a.reset())
-        assertEquals("N1", a.session()!!.accessToken)
-        assertEquals("$URL/auth/v1/signup", t.requests.single().url)
+        assertNull(store.session)
+        assertSame(HttpResult.SessionLost, a.sessionResult())
     }
 
     @Test fun disabledMakesNoNetworkCallAndNoSignUp() = runBlocking {
@@ -101,7 +95,7 @@ class SupabaseAuthTest {
 
     @Test fun offlineIsNetworkError() = runBlocking {
         val t = FakeTransport().apply { offline = true }
-        assertSame(HttpResult.NetworkError, auth(t).sessionResult())
+        assertSame(HttpResult.NetworkError, auth(t, MemSessionStore(Session("A", "R", ME, now))).sessionResult())
     }
 
     @Test fun executeAddsHeaders() = runBlocking {

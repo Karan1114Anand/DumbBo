@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -39,6 +40,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.dumbbo.app.dumbBoApp
 import com.dumbbo.data.DEFAULT_SETTINGS
 import com.dumbbo.data.Settings
+import com.dumbbo.data.tryUpdate
 import com.dumbbo.data.launcherFeaturesEnabled
 import com.dumbbo.domain.AppMode
 import com.dumbbo.domain.MomentsHomeAction
@@ -48,6 +50,7 @@ import com.dumbbo.domain.ForwardGuard
 import com.dumbbo.domain.HomeAction
 import com.dumbbo.domain.StepsResult
 import com.dumbbo.ui.apps.AllAppsScreen
+import com.dumbbo.ui.apps.LocalCharacter
 import com.dumbbo.ui.habits.HabitEditorActions
 import com.dumbbo.ui.habits.HabitEditorRoute
 import com.dumbbo.ui.habits.HabitEditorRoutes
@@ -100,7 +103,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private val friendsViewModel: com.dumbbo.ui.moments.FriendsViewModel by viewModels {
-        viewModelFactory { initializer { dumbBoApp.let { com.dumbbo.ui.moments.FriendsViewModel(it.momentRepository, it.friendStore, it.settings) } } }
+        viewModelFactory { initializer { dumbBoApp.let { com.dumbbo.ui.moments.FriendsViewModel(it.momentRepository, it.friendStore) } } }
     }
 
     private val postViewModel: com.dumbbo.ui.moments.PostViewModel by viewModels {
@@ -259,6 +262,7 @@ class MainActivity : ComponentActivity() {
             val cur = s
             val theme = cur?.theme ?: DEFAULT_SETTINGS.theme
             DumbBoTheme(theme) {
+                CompositionLocalProvider(LocalCharacter provides (cur?.character ?: DEFAULT_SETTINGS.character)) {
                 SystemBars(theme)
                 val bg = LocalPalette.current.background
                 Box(Modifier.fillMaxSize().background(bg)) {
@@ -271,6 +275,15 @@ class MainActivity : ComponentActivity() {
                         else -> LauncherContent()
                     }
                 }
+                }
+            }
+        }
+    }
+
+    private fun pickCharacter(character: com.dumbbo.domain.MascotCharacter) {
+        lifecycleScope.launch {
+            if (dumbBoApp.settings.tryUpdate { it.copy(character = character) }) {
+                com.dumbbo.ui.widgets.WidgetRefresher.request(applicationContext, setOf(com.dumbbo.ui.widgets.WidgetKind.MOOD))
             }
         }
     }
@@ -354,6 +367,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        dumbBoApp.countUsage { recordOpen() }
         lastResumeAt = SystemClock.elapsedRealtime()
         resumes++
         resumedMode = null
@@ -668,6 +682,7 @@ class MainActivity : ComponentActivity() {
                     iconLoader = dumbBoApp.iconLoader,
                     onLaunch = { launchApp(it) },
                     onBack = { showAllApps = false },
+                    onPickCharacter = ::pickCharacter,
                 )
             } else {
                 val momentsState by momentsViewModel.state.collectAsState()

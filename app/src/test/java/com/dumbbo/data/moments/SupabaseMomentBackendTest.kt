@@ -16,64 +16,76 @@ class SupabaseMomentBackendTest {
     private fun last() = t.requests.last()
     private fun body(r: HttpRequest = last()) = String(r.body!!)
 
-    @Test fun upsertProfile() = runBlocking {
-        b.upsertProfile("PK", "Nick").ok()
-        val r = last()
-        assertEquals("POST", r.method)
-        assertEquals("$URL/rest/v1/profiles?on_conflict=user_id", r.url)
-        assertTrue(r.headers["Prefer"]!!.contains("merge-duplicates"))
-        assertEquals("Bearer A", r.headers["Authorization"])
+    private fun rpc(name: String) = "$URL/rest/v1/rpc/$name"
+    private val userRow = """{"user_id":"$FRIEND","username":"fy","name":"Fy","public_key":"PK"}"""
+
+    @Test fun ownProfile() = runBlocking {
+        t.handler = { resp(200, """[{"user_id":"$ME","username":"me","name":"Me","phone":null,"email":"m@x.io","searchable":false,"public_key":"PK"}]""") }
+        val p = b.profile().ok()!!
+        assertEquals(rpc("my_profile"), last().url)
+        assertEquals("me", p.username); assertNull(p.phone); assertEquals("m@x.io", p.email); assertFalse(p.searchable); assertEquals("PK", p.publicKey)
+        t.handler = { resp(200, "[]") }
+        assertNull(b.profile().ok())
+    }
+
+    @Test fun profileRpcs() = runBlocking {
+        t.handler = { resp(200, "true") }
+        assertTrue(b.usernameAvailable("abc").ok())
+        assertEquals(rpc("username_available"), last().url); assertEquals("abc", JSONObject(body()).getString("p_username"))
+        b.saveProfile("abc", "Name", null, true, "PK").ok()
         val j = JSONObject(body())
-        assertEquals("PK", j.getString("public_key")); assertEquals("Nick", j.getString("nickname"))
-        assertFalse(j.has("user_id"))
+        assertEquals(rpc("save_profile"), last().url)
+        assertEquals("abc", j.getString("p_username")); assertEquals("Name", j.getString("p_name"))
+        assertTrue(j.isNull("p_phone")); assertTrue(j.getBoolean("p_searchable")); assertEquals("PK", j.getString("p_public_key"))
+        b.setPublicKey("PK2").ok()
+        assertEquals(rpc("set_public_key"), last().url)
     }
 
-    @Test fun sendAndAcceptFriendRequest() = runBlocking {
-        b.sendFriendRequest(FRIEND).ok()
-        assertEquals("$URL/rest/v1/friendships", last().url)
-        assertEquals(FRIEND, JSONObject(body()).getString("friend_id"))
-        b.acceptRequest(FRIEND).ok()
-        assertEquals(2, t.requests.size)
+    @Test fun searchAndLists() = runBlocking {
+        t.handler = { resp(200, "[$userRow]") }
+        assertEquals("fy", b.search("fy@x.io").ok().single().username)
+        assertEquals(rpc("search_user"), last().url); assertEquals("fy@x.io", JSONObject(body()).getString("p_query"))
+        assertEquals(FRIEND, b.friends().ok().single().userId)
+        assertEquals(rpc("my_friends"), last().url)
+        t.handler = { resp(200, """[{"user_id":"$FRIEND","username":"fy","name":"Fy","public_key":"PK","incoming":true}]""") }
+        assertTrue(b.requests().ok().single().incoming)
+        assertEquals(rpc("my_requests"), last().url)
     }
 
-    @Test fun incomingRequestsExcludesReverseRows() = runBlocking {
-        val other = "44444444-4444-4444-8444-444444444444"
-        t.handler = { r ->
-            when {
-                r.url.contains("friendships?friend_id=eq.$ME") ->
-                    resp(200, """[{"user_id":"$FRIEND"},{"user_id":"$other"}]""")
-                r.url.contains("friendships?user_id=eq.$ME") -> resp(200, """[{"friend_id":"$other"}]""")
-                r.url.contains("/profiles?") ->
-                    resp(200, """[{"user_id":"$FRIEND","nickname":"Fy","public_key":"PK"}]""")
-                else -> resp(404)
-            }
-        }
-        val l = b.incomingRequests().ok()
-        assertEquals(1, l.size)
-        assertEquals(FRIEND, l[0].userId); assertEquals("Fy", l[0].nickname); assertEquals("PK", l[0].publicKey)
-        assertTrue(last().url.contains("user_id=in.($FRIEND)"))
-    }
-
-    @Test fun incomingRequestsEmptyShortCircuits() = runBlocking {
-        t.handler = { resp(200, "[]") }
-        assertTrue(b.incomingRequests().ok().isEmpty())
-        assertEquals(1, t.requests.size)
-    }
-
-    @Test fun removeFriendDeletesBothRows() = runBlocking {
+    @Test fun friendRpcs() = runBlocking {
+        t.handler = { resp(200, "\"accepted\"") }
+        assertEquals("accepted", b.sendRequest(FRIEND).ok())
+        assertEquals(rpc("send_request"), last().url); assertEquals(FRIEND, JSONObject(body()).getString("p_user"))
         t.handler = { resp(204) }
-        b.removeFriend(FRIEND).ok()
-        assertEquals(listOf("DELETE", "DELETE"), t.requests.map { it.method })
-        assertEquals("$URL/rest/v1/friendships?user_id=eq.$ME&friend_id=eq.$FRIEND", t.requests[0].url)
-        assertEquals("$URL/rest/v1/friendships?user_id=eq.$FRIEND&friend_id=eq.$ME", t.requests[1].url)
+        for ((name, call) in listOf<Pair<String, suspend () -> HttpResult<Unit>>>(
+            "cancel_request" to { b.cancelRequest(FRIEND) }, "accept_request" to { b.acceptRequest(FRIEND) },
+            "decline_request" to { b.declineRequest(FRIEND) }, "remove_friend" to { b.removeFriend(FRIEND) },
+        )) {
+            call().ok()
+            assertEquals(rpc(name), last().url); assertEquals(FRIEND, JSONObject(body()).getString("p_user"))
+        }
     }
 
-    @Test fun friendProfileFoundAndMissing() = runBlocking {
-        t.handler = { resp(200, """[{"user_id":"$FRIEND","nickname":"Fy","public_key":"PK"}]""") }
-        assertEquals("Fy", b.friendProfile(FRIEND).ok()!!.nickname)
-        assertEquals("$URL/rest/v1/profiles?user_id=eq.$FRIEND&select=user_id,nickname,public_key", last().url)
-        t.handler = { resp(200, "[]") }
-        assertNull(b.friendProfile(FRIEND).ok())
+    @Test fun groupRpcs() = runBlocking {
+        t.handler = { resp(200, """[{"id":"$MOMENT","name":"Trip","admin_id":"$ME","members":[$userRow]}]""") }
+        val g = b.groups().ok().single()
+        assertEquals("Trip", g.name); assertEquals(ME, g.adminId); assertEquals(FRIEND, g.members.single().userId)
+        t.handler = { resp(200, "\"$MOMENT\"") }
+        assertEquals(MOMENT, b.createGroup("Trip", listOf(FRIEND)).ok())
+        assertEquals(rpc("create_group"), last().url)
+        assertEquals(FRIEND, JSONObject(body()).getJSONArray("p_members").getString(0))
+        t.handler = { resp(204) }
+        b.addMembers(MOMENT, listOf(FRIEND)).ok(); assertEquals(rpc("add_group_members"), last().url)
+        b.removeMember(MOMENT, FRIEND).ok(); assertEquals(rpc("remove_group_member"), last().url)
+        b.leaveGroup(MOMENT).ok(); assertEquals(rpc("leave_group"), last().url)
+        b.renameGroup(MOMENT, "N").ok(); assertEquals("N", JSONObject(body()).getString("p_name"))
+        b.deleteGroup(MOMENT).ok(); assertEquals(MOMENT, JSONObject(body()).getString("p_group"))
+    }
+
+    @Test fun groupMomentCarriesGroupId() = runBlocking {
+        t.handler = { resp(201) }
+        b.createMoment(MOMENT, byteArrayOf(1), byteArrayOf(2), mapOf(FRIEND to "w"), FRIEND).ok()
+        assertEquals(FRIEND, JSONObject(body(t.requests.first())).getString("group_id"))
     }
 
     @Test fun createMomentHappyPathOrder() = runBlocking {
@@ -161,6 +173,7 @@ class SupabaseMomentBackendTest {
         assertNull(l[0].seenAt); assertEquals("W", l[0].wrappedKey)
         assertEquals("2026-12-15T10:00:00+00:00", l[0].createdAtServer)
         assertEquals("2026-12-15T11:00:00+00:00", l[1].seenAt)
+        assertNull(l[0].groupId)
     }
 
     @Test fun downloadReturnsBytes() = runBlocking {
@@ -240,7 +253,10 @@ class SupabaseMomentBackendTest {
     @Test fun nonUuidIdsRejectedBeforeAnyRequest() = runBlocking {
         val evil = "../../etc/passwd"
         val results = listOf(
-            b.sendFriendRequest(evil), b.acceptRequest("$FRIEND?x=1"), b.removeFriend(evil), b.friendProfile(evil),
+            b.sendRequest(evil), b.acceptRequest("$FRIEND?x=1"), b.removeFriend(evil), b.cancelRequest(evil),
+            b.declineRequest(evil), b.createGroup("n", listOf(evil)), b.addMembers(evil, listOf(FRIEND)),
+            b.removeMember(MOMENT, evil), b.leaveGroup(evil), b.renameGroup(evil, "n"), b.deleteGroup(evil),
+            b.createMoment(MOMENT, byteArrayOf(), byteArrayOf(), mapOf(), evil),
             b.createMoment(evil, byteArrayOf(), byteArrayOf(), mapOf()),
             b.createMoment(MOMENT, byteArrayOf(), byteArrayOf(), mapOf(evil to "w")),
             b.download(evil, MOMENT, MomentPart.SELFIE), b.download(FRIEND, "$MOMENT/../x", MomentPart.SELFIE),

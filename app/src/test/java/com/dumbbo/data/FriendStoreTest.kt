@@ -63,11 +63,11 @@ class FriendStoreTest {
         assertEquals(1, s.friends.first().size)
     }
 
-    @Test fun capTen() = runBlocking {
+    @Test fun capAtLimit() = runBlocking {
         val s = DataStoreFriendStore(FakeStore())
-        for (i in 1..10) assertTrue(s.add(f("f$i")))
-        assertFalse(s.add(f("f11")))
-        assertEquals(10, s.friends.first().size)
+        for (i in 1..25) assertTrue(s.add(f("f$i")))
+        assertFalse(s.add(f("f26")))
+        assertEquals(25, s.friends.first().size)
     }
 
     @Test fun invalidFriendRejected() = runBlocking {

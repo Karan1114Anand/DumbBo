@@ -1,36 +1,53 @@
 # DumbBo Moments: Supabase setup
 
-Backend for Moments. The server stores only ciphertext and per-recipient wrapped keys. No secrets live in this repo.
+Backend for Moments. Photos reach the server only as ciphertext with per-recipient wrapped keys. No secrets live in this repo.
 
 ## Owner steps
-1. Create a Supabase project (free tier is fine).
-2. Dashboard > Authentication > Sign In / Providers: enable **Allow anonymous sign-ins**.
-3. Dashboard > SQL Editor > New query > paste all of `supabase/schema.sql` > Run. Safe to re-run later.
-4. Then enable Database > Extensions > `pg_cron`, open a new query, paste `supabase/cleanup.sql` > Run (hourly cleanup of expired Moments). If it fails, Moments still work.
-4. Dashboard > Project Settings > API: copy the Project URL and the **publishable (anon) key** only. Never use the service_role/secret key.
-5. Local build: add to `local.properties` (not committed):
-   `SUPABASE_URL=...` and `SUPABASE_ANON_KEY=...`
-6. CI: GitHub repo > Settings > Secrets and variables > Actions > New repository secret, add `SUPABASE_URL` and `SUPABASE_ANON_KEY`.
+
+### 1. Project and database
+1. Create a Supabase project (the free tier is fine).
+2. SQL Editor > New query: paste all of `schema.sql` > Run. Safe to re-run, including over the older friend-code schema.
+3. Do the same with `usage.sql` (install and daily-use counts).
+4. Database > Extensions > enable `pg_cron`, then run `cleanup.sql` (hourly removal of expired Moments). Moments work without it.
+
+Once the new `schema.sql` has run, older app versions can no longer add friends. Old one-sided adds become pending requests.
+
+### 2. Email sign-up
+1. Authentication > Sign In / Providers > Email: enabled, **Confirm email** on, minimum password length 8, email OTP length 6.
+2. Authentication > Emails > SMTP settings: add your own SMTP server (a Gmail app password works). The built-in mailer sends only a few emails an hour.
+3. Authentication > Emails > Templates: the app asks for a code, not a link, so put `{{ .Token }}` in **Confirm signup**, **Reset password** and **Change email address**.
+
+Anonymous sign-ins are no longer needed by new versions. Leave them enabled until old installs have updated, so their existing accounts can be upgraded.
+
+### 3. Google sign-in (optional; without it the button is hidden)
+1. Google Cloud console > APIs & Services: configure the consent screen, then create a **Web** OAuth client id.
+2. Create an **Android** client id for package `com.dumbbo.launcher` with the SHA-1 of the signing key (the release key CI uses; add a second one for your local debug key).
+3. Supabase > Authentication > Providers > Google: enable, enter the web client id and secret. Also enable **Allow manual linking** so old anonymous users keep their id.
+4. Set `GOOGLE_WEB_CLIENT_ID` (the web one) as below.
+
+### 4. App configuration
+Project Settings > API: copy the Project URL and the **publishable (anon) key** only, never the service_role key.
+Put `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `GOOGLE_WEB_CLIENT_ID` in `local.properties` (not committed), and add the same
+names as GitHub repository secrets for CI.
+
+### 5. Check it
+`python3 supabase/smoke.py` (needs three throwaway accounts; see the top of the file).
+
+## Usage numbers
+SQL Editor: `select * from public.usage_stats order by day desc limit 30;`
+Columns are explained at the top of `usage.sql`. The app cannot read them. Uninstalls are not seen, and because the app's
+key is public, someone determined could send fake counts.
+
+## Who can do what
+- Signed-out and anonymous users get none of the profile, friend or group functions.
+- A user reads only their own profile row. Others are visible through functions that return id, username, name and public key, never email or phone.
+- Search is an exact match on username, email or phone, skips users who turned search off, and is rate limited.
+- Friendships and groups are written only by database functions. Friends are always mutual, at most 25.
+- Groups have one admin and at most 25 members; only the admin adds (from their own friends), removes, renames or deletes.
+- A Moment can go to friends, or to members of a group the sender belongs to. Only its recipients can download it.
+- Public keys come from the server, so whoever controls the server could substitute them. Encryption protects photos from reading stored data, not from a malicious server operator.
 
 ## Notes
-- Free tier pauses a project after about a week of inactivity; resume it in the dashboard (data is kept).
-- Test users: Dashboard > Authentication > Users (anonymous users are listed there). Delete a user to remove them; run `delete from public.moments where sender = '<uid>';` for leftovers.
-- Cleanup: pg_cron job `dumbbo-cleanup` runs hourly and deletes moments (recipient rows cascade) older than 7 days, or older than 24 h with every non-sender recipient having seen it. Ciphertext files of expired moments are removed by the sender's phone (it knows its own ids); once the rows are gone nobody can fetch or decrypt them (wrapped keys are deleted). An Edge Function sweep is out of scope.
-- Friend codes carry the public key out of band, so the server cannot swap keys. A user who adds you can read your nickname and public key (both are non-secret by design).
-- Moment recipients: max 11 rows per moment (10 friends plus the sender's own row).
-
-## Appendix: access table (role `authenticated` = any signed-in anonymous user; `anon` and unauthenticated: nothing, grants revoked)
-| Table / object | SELECT | INSERT | UPDATE | DELETE |
-|---|---|---|---|---|
-| profiles | self; users with a friendship row to/from that profile | self only | self only | nobody |
-| friendships | either side | only as `user_id = self` (max 10 per user, trigger) | nobody | either side |
-| moments | sender; recipients | only as sender = self | nobody | sender |
-| moment_recipients | the recipient row's user; the moment's sender | moment's sender only, recipient = self or mutual friend, max 11, `seen_at` null | nobody directly; recipient via `mark_seen()` on own row only | moment's sender |
-| storage `moments` | folder owner; recipients of that moment | folder owner, path `<uid>/<moment>/(selfie\|rear).bin`, own moment row must exist | nobody | folder owner |
-| `mark_seen`, helpers | authenticated only; `dumbbo_cleanup` and the cap trigger: no API role | | | |
-
-Holes checked: cross-user reads need a recipient/sender/friendship row; strangers cannot add recipients (`is_mutual` required, and it only answers for the caller's own pairs); recipients cannot alter anything but `seen_at` (via function); path spoofing (`../`, other folder, extra segments) fails the strict lowercase regex in `moment_id_from_path`; foreign folder write fails `foldername[1] = auth.uid()`; unauthenticated role has no table grants.
-
-
-## Known limitation
-After an unsend or expiry the storage CDN may keep serving the cached *encrypted* blob for up to about an hour. The recipient rows (and so the wrapped keys) are deleted at once, so nobody can decrypt it; it only affects storage hygiene.
+- The free tier pauses a project after about a week of inactivity; resume it in the dashboard.
+- Phone numbers are not verified, and are matched exactly as saved (include the country code both times).
+- After an unsend or expiry the storage CDN may keep serving the cached *encrypted* file for up to about an hour.

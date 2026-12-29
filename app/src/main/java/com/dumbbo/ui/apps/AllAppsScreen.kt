@@ -1,5 +1,6 @@
 package com.dumbbo.ui.apps
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -53,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import com.dumbbo.data.AppIconLoader
 import com.dumbbo.domain.AppEntry
 import com.dumbbo.domain.AppSearch
+import com.dumbbo.domain.MascotCharacter
 import com.dumbbo.domain.ReelGeometry
 import com.dumbbo.ui.theme.LocalPalette
 import kotlinx.coroutines.flow.first
@@ -78,7 +80,19 @@ private fun LazyListLayoutInfo.slots(): List<ReelSlot> = visibleItemsInfo.map { 
  * one row is always highlighted. Search field on top; IME Go launches the first match.
  */
 @Composable
-fun AllAppsScreen(apps: List<AppEntry>, iconLoader: AppIconLoader?, onLaunch: (AppEntry) -> Unit, onBack: () -> Unit) {
+fun AllAppsScreen(
+    apps: List<AppEntry>,
+    iconLoader: AppIconLoader?,
+    onLaunch: (AppEntry) -> Unit,
+    onBack: () -> Unit,
+    onPickCharacter: (MascotCharacter) -> Unit,
+) {
+    var picking by rememberSaveable { mutableStateOf(false) }
+    if (picking) {
+        BackHandler { picking = false }
+        CharacterPicker(onPick = { onPickCharacter(it); picking = false }, onBack = { picking = false })
+        return
+    }
     val ink = LocalPalette.current.ink
     var query by rememberSaveable { mutableStateOf("") }
     val shown = remember(apps, query) { AppSearch.filter(apps, query) }
@@ -97,7 +111,7 @@ fun AllAppsScreen(apps: List<AppEntry>, iconLoader: AppIconLoader?, onLaunch: (A
                         .wrapContentHeight(Alignment.CenterVertically),
                 )
                 Spacer(Modifier.width(12.dp))
-                HeaderMascot(Modifier.weight(1f))
+                HeaderMascot(onClick = { picking = true }, Modifier.weight(1f))
             }
             Spacer(Modifier.height(16.dp))
             val shape = RoundedCornerShape(50)

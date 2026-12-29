@@ -203,7 +203,10 @@ object WidgetRefresher {
             }
             kind == WidgetKind.MOOD -> {
                 val score = MoodMath.dailyScores(app.moodStore.checkIns.first(), now.zone).entries.lastOrNull()?.value
-                Content(moodScore = score, moodPrompt = app.pendingStore.state.first().moodPending)
+                Content(
+                    moodScore = score, moodPrompt = app.pendingStore.state.first().moodPending,
+                    character = app.settings.settings.first().character,
+                )
             }
             kind == WidgetKind.WALKMAN -> {
                 // The Home view model keeps the cache current in launcher mode; without it, ask the media source once.
@@ -235,6 +238,7 @@ object WidgetRefresher {
         val walk: WidgetDrawers.Walk? = null, val photoFile: File? = null,
         val fill: com.dumbbo.domain.FillStyle = com.dumbbo.domain.FillStyle.SOLID,
         val goal: Int = 10_000, val now: ZonedDateTime? = null,
+        val character: com.dumbbo.domain.MascotCharacter = com.dumbbo.domain.MascotCharacter.PIKACHU,
     ) {
         fun recycle() { walk?.art?.recycle() }
     }
@@ -251,7 +255,7 @@ object WidgetRefresher {
         when {
             kind == WidgetKind.CLOCK -> WidgetDrawers.clock(k, c.now!!, c.timeline!!, c.dots, c.fill)
             kind == WidgetKind.STEPS -> WidgetDrawers.steps(k, c.steps, c.goal)
-            kind == WidgetKind.MOOD -> WidgetDrawers.mood(k, context, c.moodScore, c.moodPrompt)
+            kind == WidgetKind.MOOD -> WidgetDrawers.mood(k, context, c.moodScore, c.moodPrompt, c.character)
             kind == WidgetKind.WALKMAN -> WidgetDrawers.walkman(k, c.walk!!)
             else -> {
                 val bmp = c.photoFile?.let { PhotoStore.decode(it, maxOf(w, h)) }

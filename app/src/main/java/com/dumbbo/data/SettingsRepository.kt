@@ -11,6 +11,8 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.dumbbo.domain.AppMode
+import com.dumbbo.domain.MascotCharacter
+import com.dumbbo.domain.Characters
 import com.dumbbo.domain.ManualPresence
 import com.dumbbo.domain.Presence
 import com.dumbbo.domain.SleepSchedule
@@ -50,6 +52,8 @@ data class Settings(
     val lastNudgeDay: Long? = null,
     /** Epoch day of the last Moment this phone posted; null = never. */
     val lastPostDay: Long? = null,
+    /** The mascot shown in the app and its widgets. */
+    val character: MascotCharacter = MascotCharacter.PIKACHU,
 )
 
 /** The gate for every launcher-only receiver, scheduler and worker. Moments-only (or a launcher not yet set up) runs none of them. */
@@ -126,6 +130,7 @@ class DataStoreSettingsRepository(private val store: DataStore<Preferences>) : S
         val launcherSetupPending = booleanPreferencesKey("launcher_setup_pending")
         val lastNudgeDay = longPreferencesKey("last_nudge_day")
         val lastPostDay = longPreferencesKey("last_post_day")
+        val character = stringPreferencesKey("character")
     }
 
     override val settings: Flow<Settings> = store.data
@@ -158,6 +163,7 @@ class DataStoreSettingsRepository(private val store: DataStore<Preferences>) : S
             if (s.upiPackage == null) prefs.remove(Keys.upi) else prefs[Keys.upi] = s.upiPackage
             prefs[Keys.momentsEnabled] = s.momentsEnabled
             prefs[Keys.appMode] = s.appMode.name
+            prefs[Keys.character] = s.character.id
             prefs[Keys.widgetShowPhoto] = s.widgetShowPhoto
             prefs[Keys.momentsNudge] = s.momentsNudge
             prefs[Keys.launcherSetupPending] = s.launcherSetupPending
@@ -189,6 +195,7 @@ class DataStoreSettingsRepository(private val store: DataStore<Preferences>) : S
             launcherSetupPending = this[Keys.launcherSetupPending] ?: d.launcherSetupPending,
             lastNudgeDay = this[Keys.lastNudgeDay],
             lastPostDay = this[Keys.lastPostDay],
+            character = Characters.byId(this[Keys.character]),
         )
     }
 

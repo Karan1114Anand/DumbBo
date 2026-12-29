@@ -31,7 +31,8 @@ object FriendCodec {
         val lines = ArrayList<String>()
         lines += HEADER
         for (f in fs) {
-            lines += "F$SEP${escape(f.id)}$SEP${escape(f.nickname)}$SEP${hex(f.publicKey)}$SEP${if (f.close) 1 else 0}"
+            lines += "F$SEP${escape(f.id)}$SEP${escape(f.nickname)}$SEP${hex(f.publicKey)}$SEP${if (f.close) 1 else 0}" +
+                if (f.username.isEmpty()) "" else "$SEP${escape(f.username)}"
         }
         if (cs.isNotEmpty()) lines += "C$SEP" + cs.joinToString(",") { escape(it) }
         return lines.joinToString("\n")
@@ -58,13 +59,14 @@ object FriendCodec {
     }
 
     private fun decodeFriend(f: List<String>): Friend? {
-        if (f.size != 5) return null
+        if (f.size != 5 && f.size != 6) return null
         val id = unescape(f[1]) ?: return null
         val nick = unescape(f[2]) ?: return null
         val key = unhex(f[3]) ?: return null
         val close = when (f[4]) { "0" -> false; "1" -> true; else -> return null }
+        val username = if (f.size == 6) unescape(f[5]) ?: return null else ""
         if (id.isEmpty() || key.size != 32) return null
-        return Friend(id, nick, key, close)
+        return Friend(id, nick, key, close, username)
     }
 
     private fun hex(b: ByteArray): String {

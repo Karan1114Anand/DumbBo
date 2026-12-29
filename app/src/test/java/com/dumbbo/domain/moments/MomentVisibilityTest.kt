@@ -78,4 +78,15 @@ class MomentVisibilityTest {
         val l = listOf(m("old", "s", 5 * H, true), InboxMoment("new", "s", now - H, null, now + 1000))
         assertEquals(listOf("new", "old"), ids(MomentVisibility.visible(l, now)))
     }
+
+    @Test fun allowedSenders() {
+        val groups = mapOf("g" to setOf("me", "stranger"))
+        fun ok(sender: String, group: String?) = MomentVisibility.allowedSender(sender, group, "me", setOf("pal"), groups)
+        assertEquals(true, ok("me", null))
+        assertEquals(true, ok("pal", null))
+        assertEquals(false, ok("stranger", null))
+        assertEquals(true, ok("stranger", "g")) // non-friend co-member
+        assertEquals(false, ok("stranger", "other")) // group I am not in (removed)
+        assertEquals(false, ok("gone", "g")) // sender no longer in the group
+    }
 }

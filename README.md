@@ -151,13 +151,16 @@ Widgets are redrawn from data on the phone. They update when DumbBo opens and on
 
 <p align="center"><img src="docs/images/safety.svg" alt="What stays on the phone and what leaves" width="100%"></p>
 
-- **Local first.** Habits, mood, steps, settings and your allowed list never leave the phone.
+- **Local first.** Habits, mood, steps, settings and your allowed list stay on the phone.
 - **Moments are end-to-end encrypted.** Each photo is locked on your phone with a fresh key (AES-256-GCM). That key is wrapped separately for every chosen friend using their public key (X25519). The server stores unreadable bytes and never holds a key. Your private key lives in the Android Keystore.
 - **Photos are cleaned.** Location and other EXIF data are stripped, and images are resized before sending.
 - **Least privilege.** No Accessibility service, no device-owner mode, no location, no contacts, no call or SMS access. The camera runs only while you are taking a Moment.
 - **Hidden, not blocked.** DumbBo never disables an app. If you remove DumbBo, everything returns to normal.
 - **You are never locked out.** Normal mode and your phone's Home stay reachable.
 - **Not a security product.** DumbBo is a habit tool for people who want fewer distractions. It does not stop a determined person from opening an app.
+
+- **Accounts.** Moments needs a sign-in (email or Google). The server keeps your username, name, email, phone (if you add it), friends and groups. Passwords are stored by Supabase Auth only as a bcrypt hash.
+- **Usage counts.** DumbBo reports a random install id, the app version and how many Moments were sent and received each day, even when signed out. No names or content.
 
 Known limit: after you unsend a Moment, the server's cache can keep serving the *encrypted* file for up to about an hour. Nobody can read it without a friend's key.
 

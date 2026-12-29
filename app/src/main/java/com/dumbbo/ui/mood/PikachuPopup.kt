@@ -27,11 +27,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.dumbbo.R
+import com.dumbbo.ui.apps.LocalCharacter
+import com.dumbbo.ui.apps.drawableRes
 import com.dumbbo.ui.theme.LocalPalette
 
 /**
- * Water reminder as an in-Home layer (not a system overlay): a solid, outlined card with the Pikachu image.
+ * Water reminder as an in-Home layer (not a system overlay): a solid, outlined card with the chosen character.
  * The caller shows it only while Home is visible and maps system Back to [onLater].
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -46,7 +47,7 @@ fun PikachuPopup(name: String, onDone: () -> Unit, onLater: () -> Unit, modifier
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Image(
-                painterResource(R.drawable.pikachu),
+                painterResource(LocalCharacter.current.drawableRes),
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.height(140.dp),

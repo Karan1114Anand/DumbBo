@@ -87,7 +87,7 @@ class MomentsLogicTest {
     @Test fun stateTexts() {
         assertEquals("NO CONNECTION", MomentsLogic.stateText(HttpResult.NetworkError))
         assertEquals("NOT SIGNED IN", MomentsLogic.stateText(HttpResult.NotConfigured))
-        assertEquals("SESSION LOST - RESET", MomentsLogic.stateText(HttpResult.SessionLost))
+        assertEquals("SIGN IN TO USE MOMENTS", MomentsLogic.stateText(HttpResult.SessionLost))
         assertEquals("COULD NOT LOAD - TRY AGAIN", MomentsLogic.stateText(HttpResult.HttpError(500, "")))
         assertTrue(MomentsLogic.isSessionLost(HttpResult.SessionLost))
         assertFalse(MomentsLogic.isSessionLost(HttpResult.NetworkError))

@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.dumbbo.domain.MascotCharacter
 import com.dumbbo.domain.ManualPresence
 import com.dumbbo.domain.Presence
 import com.dumbbo.domain.SleepSchedule
@@ -44,6 +45,14 @@ class SettingsRepositoryTest {
         assertEquals(AppTheme.PAPER, DEFAULT_SETTINGS.theme)
         assertEquals(SleepSchedule(LocalTime.of(23, 0), LocalTime.of(6, 30)), DEFAULT_SETTINGS.schedule)
         assertEquals(2, DEFAULT_SETTINGS.waterIntervalHours)
+    }
+
+    @Test fun character_defaultsToPikachuAndPersists() = runTest {
+        val store = newStore()
+        val repo = DataStoreSettingsRepository(store)
+        assertEquals(MascotCharacter.PIKACHU, repo.settings.first().character)
+        repo.update { it.copy(character = MascotCharacter.ROBOT) }
+        assertEquals(MascotCharacter.ROBOT, DataStoreSettingsRepository(store).settings.first().character)
     }
 
     @Test fun update_persistsAndEmits() = runTest {

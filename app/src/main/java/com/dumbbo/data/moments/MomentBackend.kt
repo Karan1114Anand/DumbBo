@@ -4,8 +4,27 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
-class IncomingRequest(val userId: String, val nickname: String, val publicKey: String)
-class RemoteProfile(val userId: String, val nickname: String, val publicKey: String)
+/** Another user as the server lets us see them. */
+class UserSummary(val userId: String, val username: String, val name: String, val publicKey: String)
+
+/** Our own profile. */
+class RemoteProfile(
+    val userId: String,
+    val username: String,
+    val name: String,
+    val phone: String?,
+    val email: String,
+    val searchable: Boolean,
+    val publicKey: String,
+)
+
+/** A pending friend request with [user]; [incoming] = they asked us. */
+class RemoteRequest(val user: UserSummary, val incoming: Boolean) {
+    val userId: String get() = user.userId
+}
+
+class RemoteGroup(val id: String, val name: String, val adminId: String, val members: List<UserSummary>)
+
 class RemoteMoment(
     val id: String,
     val senderId: String,
@@ -13,23 +32,47 @@ class RemoteMoment(
     val createdAtServer: String,
     val seenAt: String?,
     val wrappedKey: String,
+    val groupId: String? = null,
 )
 
 enum class MomentPart(val file: String) { SELFIE("selfie.bin"), REAR("rear.bin") }
 
 interface MomentBackend {
-    /** The signed-in (anonymous) user id; signs up on first use. */
+    /** The signed-in user id; SessionLost when signed out. */
     suspend fun myUserId(): HttpResult<String>
 
-    /** Explicit identity reset: forget the session; the next call signs up a new anonymous user. */
+    /** Explicit identity reset: forget the session. */
     suspend fun resetSession(): Boolean
-    suspend fun upsertProfile(publicKey: String, nickname: String): HttpResult<Unit>
-    suspend fun sendFriendRequest(friendId: String): HttpResult<Unit>
-    suspend fun incomingRequests(): HttpResult<List<IncomingRequest>>
-    suspend fun acceptRequest(friendId: String): HttpResult<Unit>
-    suspend fun removeFriend(friendId: String): HttpResult<Unit>
-    suspend fun friendProfile(userId: String): HttpResult<RemoteProfile?>
-    suspend fun createMoment(id: String, selfie: ByteArray, rear: ByteArray, wraps: Map<String, String>): HttpResult<Unit>
+
+    /** Null until [saveProfile] has been called once. */
+    suspend fun profile(): HttpResult<RemoteProfile?>
+    suspend fun usernameAvailable(username: String): HttpResult<Boolean>
+    suspend fun saveProfile(username: String, name: String, phone: String?, searchable: Boolean, publicKey: String): HttpResult<Unit>
+    suspend fun setPublicKey(publicKey: String): HttpResult<Unit>
+
+    /** Exact username, email or phone only. */
+    suspend fun search(query: String): HttpResult<List<UserSummary>>
+
+    /** "sent", "accepted" (they had already asked us) or "friends". */
+    suspend fun sendRequest(userId: String): HttpResult<String>
+    suspend fun cancelRequest(userId: String): HttpResult<Unit>
+    suspend fun acceptRequest(userId: String): HttpResult<Unit>
+    suspend fun declineRequest(userId: String): HttpResult<Unit>
+    suspend fun removeFriend(userId: String): HttpResult<Unit>
+    suspend fun friends(): HttpResult<List<UserSummary>>
+    suspend fun requests(): HttpResult<List<RemoteRequest>>
+
+    suspend fun groups(): HttpResult<List<RemoteGroup>>
+    suspend fun createGroup(name: String, memberIds: List<String>): HttpResult<String>
+    suspend fun addMembers(groupId: String, memberIds: List<String>): HttpResult<Unit>
+    suspend fun removeMember(groupId: String, userId: String): HttpResult<Unit>
+    suspend fun leaveGroup(groupId: String): HttpResult<Unit>
+    suspend fun renameGroup(groupId: String, name: String): HttpResult<Unit>
+    suspend fun deleteGroup(groupId: String): HttpResult<Unit>
+
+    suspend fun createMoment(
+        id: String, selfie: ByteArray, rear: ByteArray, wraps: Map<String, String>, groupId: String? = null,
+    ): HttpResult<Unit>
     suspend fun inbox(): HttpResult<List<RemoteMoment>>
     suspend fun download(senderId: String, momentId: String, which: MomentPart): HttpResult<ByteArray>
     suspend fun markSeen(id: String): HttpResult<Unit>
@@ -85,93 +128,102 @@ class SupabaseMomentBackend(
         HttpResult.SessionLost -> HttpResult.SessionLost
     }
 
-    override suspend fun upsertProfile(publicKey: String, nickname: String): HttpResult<Unit> =
-        send(
-            "POST", "$rest/profiles?on_conflict=user_id",
-            json + ("Prefer" to "resolution=merge-duplicates,return=minimal"),
-            JSONObject().put("public_key", publicKey).put("nickname", nickname).toString().toByteArray(),
-        ).map { }
+    private suspend fun rpc(name: String, args: JSONObject = JSONObject()) =
+        send("POST", "$rest/rpc/$name", json, args.toString().toByteArray())
 
-    override suspend fun sendFriendRequest(friendId: String): HttpResult<Unit> {
-        val f = uuid(friendId) ?: return bad
-        return send(
-            "POST", "$rest/friendships", json + ("Prefer" to "return=minimal"),
-            JSONObject().put("friend_id", f).toString().toByteArray(),
-        ).map { }
+    private fun summary(o: JSONObject) = UserSummary(
+        o.getString("user_id"), o.getString("username"), o.getString("name"), o.getString("public_key"),
+    )
+
+    private fun <T> list(text: String, f: (JSONObject) -> T): List<T> =
+        JSONArray(text).let { a -> (0 until a.length()).map { f(a.getJSONObject(it)) } }
+
+    /** A function returning a bare JSON string arrives quoted. */
+    private fun scalar(text: String): String = text.trim().removeSurrounding("\"")
+
+    override suspend fun profile(): HttpResult<RemoteProfile?> = parse(rpc("my_profile")) { t ->
+        list(t) { o ->
+            if (o.isNull("username")) null else RemoteProfile(
+                o.getString("user_id"), o.getString("username"), o.getString("name"),
+                if (o.isNull("phone")) null else o.getString("phone"),
+                if (o.isNull("email")) "" else o.getString("email"),
+                o.getBoolean("searchable"), o.getString("public_key"),
+            )
+        }.firstOrNull()
     }
 
-    override suspend fun acceptRequest(friendId: String): HttpResult<Unit> = sendFriendRequest(friendId)
+    override suspend fun usernameAvailable(username: String): HttpResult<Boolean> =
+        parse(rpc("username_available", JSONObject().put("p_username", username))) { it.trim() == "true" }
 
-    override suspend fun incomingRequests(): HttpResult<List<IncomingRequest>> {
-        val myId = when (val m = me()) {
-            is HttpResult.Ok -> m.value
-            is HttpResult.HttpError -> return m
-            HttpResult.NetworkError -> return HttpResult.NetworkError
-            HttpResult.NotConfigured -> return HttpResult.NotConfigured
-            HttpResult.SessionLost -> return HttpResult.SessionLost
-        }
-        val inc = parse(send("GET", "$rest/friendships?friend_id=eq.$myId&select=user_id")) { t ->
-            JSONArray(t).let { a -> (0 until a.length()).map { a.getJSONObject(it).getString("user_id") } }
-        }
-        val incoming = when (inc) {
-            is HttpResult.Ok -> inc.value
-            is HttpResult.HttpError -> return inc
-            HttpResult.NetworkError -> return HttpResult.NetworkError
-            HttpResult.NotConfigured -> return HttpResult.NotConfigured
-            HttpResult.SessionLost -> return HttpResult.SessionLost
-        }
-        if (incoming.isEmpty()) return HttpResult.Ok(emptyList())
-        val out = parse(send("GET", "$rest/friendships?user_id=eq.$myId&select=friend_id")) { t ->
-            JSONArray(t).let { a -> (0 until a.length()).map { a.getJSONObject(it).getString("friend_id") }.toSet() }
-        }
-        val outgoing = when (out) {
-            is HttpResult.Ok -> out.value
-            is HttpResult.HttpError -> return out
-            HttpResult.NetworkError -> return HttpResult.NetworkError
-            HttpResult.NotConfigured -> return HttpResult.NotConfigured
-            HttpResult.SessionLost -> return HttpResult.SessionLost
-        }
-        val pending = incoming.mapNotNull { uuid(it) }.filter { it !in outgoing }.distinct()
-        if (pending.isEmpty()) return HttpResult.Ok(emptyList())
-        return parse(
-            send("GET", "$rest/profiles?user_id=in.(${pending.joinToString(",")})&select=user_id,nickname,public_key"),
-        ) { t ->
-            JSONArray(t).let { a ->
-                (0 until a.length()).map {
-                    val o = a.getJSONObject(it)
-                    IncomingRequest(o.getString("user_id"), o.getString("nickname"), o.getString("public_key"))
-                }
-            }
-        }
-    }
+    override suspend fun saveProfile(
+        username: String, name: String, phone: String?, searchable: Boolean, publicKey: String,
+    ): HttpResult<Unit> = rpc(
+        "save_profile",
+        JSONObject().put("p_username", username).put("p_name", name).put("p_phone", phone ?: JSONObject.NULL)
+            .put("p_searchable", searchable).put("p_public_key", publicKey),
+    ).map { }
 
-    override suspend fun removeFriend(friendId: String): HttpResult<Unit> {
-        val f = uuid(friendId) ?: return bad
-        val myId = when (val m = me()) {
-            is HttpResult.Ok -> m.value
-            is HttpResult.HttpError -> return m
-            HttpResult.NetworkError -> return HttpResult.NetworkError
-            HttpResult.NotConfigured -> return HttpResult.NotConfigured
-            HttpResult.SessionLost -> return HttpResult.SessionLost
-        }
-        val mine = send("DELETE", "$rest/friendships?user_id=eq.$myId&friend_id=eq.$f")
-        val theirs = send("DELETE", "$rest/friendships?user_id=eq.$f&friend_id=eq.$myId")
-        return if (mine !is HttpResult.Ok) mine.map { } else theirs.map { }
-    }
+    override suspend fun setPublicKey(publicKey: String): HttpResult<Unit> =
+        rpc("set_public_key", JSONObject().put("p_public_key", publicKey)).map { }
 
-    override suspend fun friendProfile(userId: String): HttpResult<RemoteProfile?> {
+    override suspend fun search(query: String): HttpResult<List<UserSummary>> =
+        parse(rpc("search_user", JSONObject().put("p_query", query))) { list(it, ::summary) }
+
+    private suspend fun userRpc(name: String, userId: String): HttpResult<HttpResponse> {
         val u = uuid(userId) ?: return bad
-        return parse(send("GET", "$rest/profiles?user_id=eq.$u&select=user_id,nickname,public_key")) { t ->
-            val a = JSONArray(t)
-            if (a.length() == 0) null else a.getJSONObject(0).let {
-                RemoteProfile(it.getString("user_id"), it.getString("nickname"), it.getString("public_key"))
-            }
+        return rpc(name, JSONObject().put("p_user", u))
+    }
+
+    override suspend fun sendRequest(userId: String): HttpResult<String> = parse(userRpc("send_request", userId), ::scalar)
+    override suspend fun cancelRequest(userId: String) = userRpc("cancel_request", userId).map { }
+    override suspend fun acceptRequest(userId: String) = userRpc("accept_request", userId).map { }
+    override suspend fun declineRequest(userId: String) = userRpc("decline_request", userId).map { }
+    override suspend fun removeFriend(userId: String) = userRpc("remove_friend", userId).map { }
+
+    override suspend fun friends(): HttpResult<List<UserSummary>> = parse(rpc("my_friends")) { list(it, ::summary) }
+
+    override suspend fun requests(): HttpResult<List<RemoteRequest>> =
+        parse(rpc("my_requests")) { t -> list(t) { RemoteRequest(summary(it), it.getBoolean("incoming")) } }
+
+    override suspend fun groups(): HttpResult<List<RemoteGroup>> = parse(rpc("my_groups")) { t ->
+        list(t) { g ->
+            RemoteGroup(g.getString("id"), g.getString("name"), g.getString("admin_id"), list(g.getJSONArray("members").toString(), ::summary))
         }
     }
+
+    private fun uuids(ids: List<String>): JSONArray? =
+        ids.map { uuid(it) ?: return null }.fold(JSONArray()) { a, id -> a.put(id) }
+
+    override suspend fun createGroup(name: String, memberIds: List<String>): HttpResult<String> {
+        val ids = uuids(memberIds) ?: return bad
+        return parse(rpc("create_group", JSONObject().put("p_name", name).put("p_members", ids)), ::scalar)
+    }
+
+    override suspend fun addMembers(groupId: String, memberIds: List<String>): HttpResult<Unit> {
+        val g = uuid(groupId) ?: return bad
+        val ids = uuids(memberIds) ?: return bad
+        return rpc("add_group_members", JSONObject().put("p_group", g).put("p_members", ids)).map { }
+    }
+
+    private suspend fun groupRpc(name: String, groupId: String, args: JSONObject = JSONObject()): HttpResult<Unit> {
+        val g = uuid(groupId) ?: return bad
+        return rpc(name, args.put("p_group", g)).map { }
+    }
+
+    override suspend fun removeMember(groupId: String, userId: String): HttpResult<Unit> {
+        val u = uuid(userId) ?: return bad
+        return groupRpc("remove_group_member", groupId, JSONObject().put("p_user", u))
+    }
+
+    override suspend fun leaveGroup(groupId: String) = groupRpc("leave_group", groupId)
+    override suspend fun renameGroup(groupId: String, name: String) =
+        groupRpc("rename_group", groupId, JSONObject().put("p_name", name))
+    override suspend fun deleteGroup(groupId: String) = groupRpc("delete_group", groupId)
 
     override suspend fun createMoment(
-        id: String, selfie: ByteArray, rear: ByteArray, wraps: Map<String, String>,
+        id: String, selfie: ByteArray, rear: ByteArray, wraps: Map<String, String>, groupId: String?,
     ): HttpResult<Unit> {
+        val gid = groupId?.let { uuid(it) ?: return bad }
         val mid = uuid(id) ?: return bad
         val recipients = wraps.map { (r, w) -> (uuid(r) ?: return bad) to w }
         val myId = when (val m = me()) {
@@ -184,7 +236,7 @@ class SupabaseMomentBackend(
         // Retries are idempotent: an existing row (409) or object (409) from an earlier attempt is accepted.
         val row = send(
             "POST", "$rest/moments", json + ("Prefer" to "return=minimal"),
-            JSONObject().put("id", mid).toString().toByteArray(),
+            JSONObject().put("id", mid).apply { if (gid != null) put("group_id", gid) }.toString().toByteArray(),
         )
         if (row !is HttpResult.Ok && !(row is HttpResult.HttpError && row.code == 409)) return row.map { }
         val attempted = mutableListOf<MomentPart>()
@@ -235,7 +287,7 @@ class SupabaseMomentBackend(
             HttpResult.SessionLost -> return HttpResult.SessionLost
         }
         return parse(
-            send("GET", "$rest/moment_recipients?recipient=eq.$myId&select=moment_id,seen_at,wrapped_key,moments(sender,created_at)"),
+            send("GET", "$rest/moment_recipients?recipient=eq.$myId&select=moment_id,seen_at,wrapped_key,moments(sender,created_at,group_id)"),
         ) { t ->
             val a = JSONArray(t)
             (0 until a.length()).map {
@@ -244,6 +296,7 @@ class SupabaseMomentBackend(
                 RemoteMoment(
                     o.getString("moment_id"), m.getString("sender"), m.getString("created_at"),
                     if (o.isNull("seen_at")) null else o.getString("seen_at"), o.getString("wrapped_key"),
+                    if (m.isNull("group_id")) null else m.getString("group_id"),
                 )
             }
         }

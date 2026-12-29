@@ -39,10 +39,10 @@ class FriendCodecTest {
         assertEquals(listOf("a", "b"), fs.map { it.id })
     }
 
-    @Test fun capTen() {
-        val fs = (1..15).map { f("id$it", "N$it") }
+    @Test fun capAtLimit() {
+        val fs = (1..30).map { f("id$it", "N$it") }
         val (out, _) = FriendCodec.decode(FriendCodec.encode(fs, emptySet()))
-        assertEquals((1..10).map { "id$it" }, out.map { it.id })
+        assertEquals((1..25).map { "id$it" }, out.map { it.id })
     }
 
     @Test fun duplicateKeepsFirst() {
@@ -58,5 +58,12 @@ class FriendCodecTest {
     @Test fun invalidIdOrKeyDropped() {
         val bad = listOf(f("a|b", "A"), f("", "B"), Friend("z", "Z", ByteArray(32)), f("ok", "O"))
         assertEquals(listOf("ok"), FriendCodec.decode(FriendCodec.encode(bad, emptySet())).first.map { it.id })
+    }
+
+    @Test fun usernameRoundTripsAndOldLinesStillDecode() {
+        val withName = Friend("a", "A", key(1), true, "a.user")
+        assertEquals(withName, FriendCodec.decode(FriendCodec.encode(listOf(withName), emptySet())).first.single())
+        val old = FriendCodec.encode(listOf(f("b", "B")), emptySet())
+        assertEquals("", FriendCodec.decode(old).first.single().username)
     }
 }

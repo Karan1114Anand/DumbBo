@@ -17,13 +17,16 @@ interface FriendStore {
     val friends: Flow<List<Friend>>
     val customIds: Flow<Set<String>>
 
-    /** False when the cap (10) is reached, the id exists, the friend is invalid, or the write failed. */
+    /** False when the cap ([FriendCodec.MAX_FRIENDS]) is reached, the id exists, the friend is invalid, or the write failed. */
     suspend fun add(f: Friend): Boolean
 
     /** False when the id is unknown or the write failed. Also removes it from the custom list. */
     suspend fun remove(id: String): Boolean
 
     suspend fun setClose(id: String, close: Boolean): Boolean
+
+    /** Takes the server's list; CLOSE marks and the custom list survive for those still in it. */
+    suspend fun replaceAll(friends: List<Friend>): Boolean
 
     /** Unknown ids are dropped. */
     suspend fun setCustom(ids: Set<String>): Boolean
@@ -71,6 +74,11 @@ class DataStoreFriendStore(private val store: DataStore<Preferences>) : FriendSt
 
     override suspend fun remove(id: String): Boolean = mutate { fs, cs ->
         if (fs.none { it.id == id }) null else fs.filter { it.id != id } to (cs - id)
+    }
+
+    override suspend fun replaceAll(friends: List<Friend>): Boolean = mutate { fs, cs ->
+        val close = fs.filter { it.close }.map { it.id }.toSet()
+        friends.map { if (it.id in close) it.copy(close = true) else it } to cs
     }
 
     override suspend fun setClose(id: String, close: Boolean): Boolean = mutate { fs, cs ->

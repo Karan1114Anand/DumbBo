@@ -37,7 +37,7 @@ class PostLogicTest {
         assertEquals("NO ONE TO SEND TO", PostLogic.outcomeMessage(PostOutcome.NoRecipients))
         assertEquals("PHOTO PROBLEM - RETAKE", PostLogic.outcomeMessage(PostOutcome.ImageError))
         assertEquals("NO CONNECTION", PostLogic.outcomeMessage(PostOutcome.Failed(HttpResult.NetworkError)))
-        assertEquals("SESSION LOST - RESET", PostLogic.outcomeMessage(PostOutcome.Failed(HttpResult.SessionLost)))
+        assertEquals("SIGN IN TO USE MOMENTS", PostLogic.outcomeMessage(PostOutcome.Failed(HttpResult.SessionLost)))
         assertEquals("COULD NOT SEND - TRY AGAIN", PostLogic.outcomeMessage(PostOutcome.Failed(null)))
         assertEquals("COULD NOT SEND - TRY AGAIN", PostLogic.outcomeMessage(PostOutcome.Failed(HttpResult.HttpError(500, "x"))))
         assertTrue(PostLogic.isSessionLost(PostOutcome.Failed(HttpResult.SessionLost)))
