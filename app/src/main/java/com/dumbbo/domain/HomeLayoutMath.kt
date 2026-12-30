@@ -1,34 +1,29 @@
 package com.dumbbo.domain
 
-/** Home page rail + boxes geometry, all in dp. [boxTop] is the boxes' offset inside [groupHeight]. */
-data class HomeLayout(
-    val rail: Float,
-    val railGap: Float,
-    val gutter: Float,
-    val boxWidth: Float,
-    val boxHeight: Float,
-    val boxGap: Float,
-    val boxTop: Float,
-    val groupHeight: Float,
-)
+/** A size in dp. */
+data class FrameSize(val width: Float, val height: Float)
 
+/** Home page `[ MOOD ] [ PHOTO ]` row geometry, all in dp. */
 object HomeLayoutMath {
-    const val GUTTER = 16f
-    const val BOX_GAP = 10f
-    const val MIN_RAIL_GAP = 4f
-    private const val MIN_BOX = 64f
+    const val BOX_GAP = 12f
+    const val ROW_HEIGHT = 144f
+    const val MIN_MOOD = 96f
+    /** Margin between the frame's outline and the picture. */
+    const val PHOTO_PAD = 5f
+    /** Frame shape while there is no photo. */
+    private const val EMPTY_ASPECT = 0.75f
+
+    fun rowHeight(fontScale: Float): Float = ROW_HEIGHT * fontScale.coerceIn(1f, 1.4f)
 
     /**
-     * [contentWidth]: width inside the page margin. [availableHeight]: height the group may use.
-     * Rail left edge and boxes' right edge sit on the margin; boxes fill the rest of the width, square at most.
+     * Outer size of the photo frame for a picture of [aspect] (width / height), so the picture fills it uncropped:
+     * as tall as the row unless that would leave the mood box under [MIN_MOOD], then as wide as allowed.
      */
-    fun compute(contentWidth: Float, availableHeight: Float, fontScale: Float): HomeLayout {
-        val rail = if (fontScale > 1.3f) 56f else 48f
-        val boxW = (contentWidth - rail - GUTTER).coerceAtLeast(MIN_BOX)
-        val minBox = MIN_BOX * fontScale.coerceIn(1f, 1.5f)
-        val boxH = maxOf(minBox, minOf(boxW, (availableHeight - BOX_GAP) / 2))
-        val boxesTotal = 2 * boxH + BOX_GAP
-        val group = maxOf(boxesTotal, 4 * rail + 3 * MIN_RAIL_GAP)
-        return HomeLayout(rail, (group - 4 * rail) / 3, GUTTER, boxW, boxH, BOX_GAP, (group - boxesTotal) / 2, group)
+    fun photoFrame(contentWidth: Float, rowHeight: Float, aspect: Float?): FrameSize {
+        val a = if (aspect != null && aspect > 0f) aspect else EMPTY_ASPECT
+        val pad = 2 * PHOTO_PAD
+        val maxW = (contentWidth - BOX_GAP - MIN_MOOD).coerceAtLeast(pad + 1f)
+        val w = (rowHeight - pad) * a + pad
+        return if (w <= maxW) FrameSize(w, rowHeight) else FrameSize(maxW, (maxW - pad) / a + pad)
     }
 }

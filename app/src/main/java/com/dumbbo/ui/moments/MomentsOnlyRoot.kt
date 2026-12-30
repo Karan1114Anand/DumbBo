@@ -125,7 +125,6 @@ fun MomentsOnlyRoot(
                     onLoadRecipients = momentsVm::loadRecipients,
                     onCloseRecipients = momentsVm::closeRecipients,
                     asleep = false, // no Sleep mode here
-                    header = null,
                     modifier = Modifier.weight(1f),
                 )
             }

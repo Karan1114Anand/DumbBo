@@ -1,7 +1,17 @@
 package com.dumbbo.ui.walkman
 
-import com.dumbbo.ui.home.CLOCK_TOP_OFFSET
+import androidx.compose.foundation.layout.ColumnScope
 import android.graphics.Bitmap
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.withFrameMillis
+import com.dumbbo.domain.ReelAnimation
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -42,8 +52,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -52,13 +60,10 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dumbbo.domain.NowPlaying
@@ -66,10 +71,7 @@ import com.dumbbo.domain.WalkmanState
 import com.dumbbo.ui.home.HomeUiState
 import com.dumbbo.ui.home.StepsRow
 import com.dumbbo.ui.theme.LocalPalette
-import com.dumbbo.ui.theme.MonoFont
 import kotlin.math.max
-import kotlin.math.roundToInt
-import kotlin.math.sqrt
 
 internal fun walkmanHeadline(state: WalkmanState): String = when (state) {
     WalkmanState.NoAccess -> "WALKMAN NEEDS NOTIFICATION ACCESS"
@@ -77,31 +79,15 @@ internal fun walkmanHeadline(state: WalkmanState): String = when (state) {
     is WalkmanState.Active -> state.nowPlaying.title.trim().ifEmpty { "UNKNOWN" }.uppercase()
 }
 
-/** Room above the body outline for the top-edge buttons, and right of it for the volume dial. */
-private val TOP_DECO = 6.dp
-private val DIAL = 6.dp
-/** Horizontal padding inside the body. */
-private val BODY_PAD = 10.dp
-/** Smallest height the cassette drawing shrinks to before the page scrolls instead. */
-private val CASSETTE_MIN = 56.dp
-
-private const val ID_HEADER = "header"
-private const val ID_FRAME = "frame"
-private const val ID_TOP = "top"
-private const val ID_CASSETTE = "cassette"
-private const val ID_PLAYER = "player"
-private const val ID_STEPS = "steps"
-
 /**
- * Page 2: optional [header] (the clock, when the page is tall enough), then one Walkman body outline holding the
- * cassette, the art + title/artist, the progress bar and the transport controls, then the steps row. The cassette
- * gives up height first; when even its minimum does not fit, the page scrolls.
+ * Page 2: [header] (the clock), the Walkman body (cassette with the art, title/artist, progress bar, transport
+ * buttons) and the steps line. Scrolls when it does not fit.
  */
 @Composable
 fun WalkmanPage(
     state: HomeUiState,
     art: Bitmap?,
-    header: (@Composable () -> Unit)?,
+    header: @Composable () -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
@@ -111,167 +97,100 @@ fun WalkmanPage(
     onOpenAccessSettings: () -> Unit,
     onRequestStepsPermission: () -> Unit,
 ) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val available = maxHeight
-        val showHeader = header != null && available >= 520.dp && LocalDensity.current.fontScale <= 1.3f
-        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            WalkmanLayout(available) {
-                if (showHeader) Box(Modifier.layoutId(ID_HEADER).padding(top = CLOCK_TOP_OFFSET)) { header() }
-                WalkmanFrame(Modifier.layoutId(ID_FRAME))
-                PanelTop(Modifier.layoutId(ID_TOP))
-                Cassette(
-                    { state.reelAngle },
-                    Modifier.layoutId(ID_CASSETTE).let { m ->
-                        if (onOpenSpotify != null) m.clickable(role = Role.Button, onClickLabel = "Open Spotify", onClick = onOpenSpotify) else m
-                    },
-                    art = art, label = cassetteLabel(state.walkman))
-                Column(Modifier.layoutId(ID_PLAYER)) {
-                    when (val w = state.walkman) {
-                        is WalkmanState.Active -> ActiveBody(w.nowPlaying, art, state, onPlayPause, onNext, onPrevious, onSeekBy, onSeekToFraction)
-                        else -> InactiveBody(w, onOpenSpotify, onOpenAccessSettings)
-                    }
-                }
-                StepsRow(state.steps, state.stepGoal, onRequestStepsPermission, Modifier.layoutId(ID_STEPS))
+    val np = (state.walkman as? WalkmanState.Active)?.nowPlaying
+    val angle = rememberReelAngle(state.reelAngle, np?.isPlaying == true)
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Spacer(Modifier.height(16.dp))
+        header()
+        Spacer(Modifier.height(20.dp))
+        WalkmanBody {
+            // The door: tap the tape to open Spotify.
+            Box(
+                Modifier.fillMaxWidth().border(1.5.dp, LocalPalette.current.ink, RoundedCornerShape(22.dp))
+                    .let { m -> if (onOpenSpotify != null) m.clickable(role = Role.Button, onClickLabel = "Open Spotify", onClick = onOpenSpotify) else m }
+                    .padding(10.dp),
+            ) {
+                Cassette(angle, art, Modifier.fillMaxWidth().aspectRatio(CASSETTE_RATIO))
             }
+            Spacer(Modifier.height(12.dp))
+            TrackTitle(state.walkman)
+            Spacer(Modifier.height(8.dp))
+            if (np != null) ActiveBody(np, state, onPlayPause, onNext, onPrevious, onSeekBy, onSeekToFraction)
+            else InactiveBody(state.walkman, onOpenSpotify, onOpenAccessSettings)
         }
+        Spacer(Modifier.height(32.dp))
+        StepsRow(state.steps, state.stepGoal, onRequestStepsPermission, dots = false)
+        Spacer(Modifier.height(8.dp))
     }
 }
 
-/**
- * Column-like layout that sizes the cassette to the room left over in [available] (between [CASSETTE_MIN] and its
- * natural size at the body's inner width) and sizes the body frame to wrap the top row, cassette and player.
- */
+/** Turns the reels every frame while playing (the view model's angle only moves once a second). */
 @Composable
-private fun WalkmanLayout(available: Dp, content: @Composable () -> Unit) {
-    Layout(content) { measurables, constraints ->
-        fun find(id: String) = measurables.firstOrNull { it.layoutId == id }
-        val w = constraints.maxWidth
-        val dial = DIAL.roundToPx()
-        val topDeco = TOP_DECO.roundToPx()
-        val pad = BODY_PAD.roundToPx()
-        val innerW = (w - dial - 2 * pad).coerceAtLeast(0)
-        val loose = Constraints(maxWidth = w)
-        val inner = Constraints(maxWidth = innerW)
-        val header = find(ID_HEADER)?.measure(loose)
-        val top = find(ID_TOP)!!.measure(inner)
-        val player = find(ID_PLAYER)!!.measure(inner)
-        val steps = find(ID_STEPS)!!.measure(loose)
-        val gapAbove = (if (header != null) 16.dp else 8.dp).roundToPx()
-        val padTop = 6.dp.roundToPx()
-        val gapTop = 4.dp.roundToPx()
-        val gapCassette = 12.dp.roundToPx()
-        val padBottom = 8.dp.roundToPx()
-        val gapSteps = 16.dp.roundToPx()
-        val bottom = 8.dp.roundToPx()
-        val bodyFixed = padTop + top.height + gapTop + gapCassette + player.height + padBottom
-        val fixed = (header?.height ?: 0) + gapAbove + topDeco + bodyFixed + gapSteps + steps.height + bottom
-        val ideal = (innerW / CASSETTE_RATIO).roundToInt()
-        val cassetteH = (available.roundToPx() - fixed).coerceIn(minOf(CASSETTE_MIN.roundToPx(), ideal), ideal)
-        val cassette = find(ID_CASSETTE)!!.measure(Constraints.fixed(innerW, cassetteH))
-        val bodyH = bodyFixed + cassetteH
-        val frame = find(ID_FRAME)!!.measure(Constraints.fixed(w, topDeco + bodyH))
-        val height = max(fixed + cassetteH, constraints.minHeight)
-        layout(w, height) {
-            var y = 0
-            header?.let { it.place((w - it.width) / 2, 0); y += it.height }
-            y += gapAbove
-            frame.place(0, y)
-            y += topDeco + padTop
-            top.place(pad, y)
-            y += top.height + gapTop
-            cassette.place(pad, y)
-            y += cassetteH + gapCassette
-            player.place(pad, y)
-            y += player.height + padBottom + gapSteps
-            steps.place(0, y)
+private fun rememberReelAngle(start: Float, playing: Boolean): () -> Float {
+    var angle by remember { mutableFloatStateOf(start) }
+    LaunchedEffect(playing) {
+        if (!playing) return@LaunchedEffect
+        var last = withFrameMillis { it }
+        while (true) {
+            val now = withFrameMillis { it }
+            angle = ReelAnimation.advance(angle, now - last, true)
+            last = now
         }
     }
+    return { angle }
 }
 
-/**
- * The Walkman body (decorative): 1.dp rounded outline inset by [TOP_DECO] and [DIAL], small buttons standing on
- * the top edge and a ribbed volume dial bulging from the right edge.
- */
+/** The Walkman itself: a soft-cornered body with three keys on its top edge and the volume wheel on its side. */
 @Composable
-private fun WalkmanFrame(modifier: Modifier) {
+private fun WalkmanBody(content: @Composable ColumnScope.() -> Unit) {
     val ink = LocalPalette.current.ink
-    Spacer(
-        modifier.clearAndSetSemantics { }.drawWithCache {
-            val sw = 1.dp.toPx()
-            val half = sw / 2f
-            val thin = Stroke(sw)
-            val top = TOP_DECO.toPx()
-            val bodyW = size.width - DIAL.toPx()
-            val bodyH = size.height - top
-            val corner = CornerRadius(12.dp.toPx())
-            // Top-edge buttons: (start, end) as fractions of the body width.
-            val buttons = listOf(0.10f to 0.18f, 0.50f to 0.62f, 0.64f to 0.76f, 0.78f to 0.84f)
-            val buttonCorner = CornerRadius(1.5.dp.toPx())
-            // Dial: half-ellipse on the right edge with horizontal ribs.
-            val dialW = DIAL.toPx() - half
-            val dialH = 44.dp.toPx().coerceAtMost(bodyH * 0.3f)
-            val dialTop = top + 36.dp.toPx().coerceAtMost(bodyH * 0.2f)
-            val cy = dialTop + dialH / 2f
-            val ribGap = 3.dp.toPx()
-            val ribs = buildList {
-                var y = dialTop + ribGap
-                while (y < dialTop + dialH - ribGap / 2f) {
-                    val t = (y - cy) / (dialH / 2f)
-                    add(y to bodyW + dialW * sqrt((1f - t * t).coerceAtLeast(0f)))
-                    y += ribGap
+    val paper = LocalPalette.current.background
+    Column(
+        Modifier.fillMaxWidth().widthIn(max = 420.dp)
+            .drawBehind {
+                val sw = 2.5.dp.toPx()
+                val line = Stroke(sw)
+                val top = 9.dp.toPx()
+                val side = 7.dp.toPx()
+                val body = Size(size.width - side - sw, size.height - top - sw)
+                val key = CornerRadius(4.dp.toPx())
+                listOf(0.14f, 0.28f, 0.42f).forEach {
+                    drawRoundRect(ink, Offset(body.width * it, sw / 2), Size(body.width * 0.11f, top + 4.dp.toPx()), key, line)
                 }
+                drawRoundRect(ink, Offset(body.width - 2.dp.toPx(), top + body.height * 0.14f), Size(side + 2.dp.toPx(), 48.dp.toPx()), key, line)
+                // Filled so the keys and wheel tuck in behind the body.
+                drawRoundRect(paper, Offset(sw / 2, top), body, CornerRadius(34.dp.toPx()))
+                drawRoundRect(ink, Offset(sw / 2, top), body, CornerRadius(34.dp.toPx()), style = line)
             }
-            onDrawBehind {
-                drawRoundRect(ink, Offset(half, top + half), Size(bodyW - sw, bodyH - sw), corner, thin)
-                buttons.forEach { (a, b) ->
-                    drawRoundRect(ink, Offset(bodyW * a, half), Size(bodyW * (b - a), top), buttonCorner, thin)
-                }
-                drawArc(ink, -90f, 180f, false, Offset(bodyW - dialW, dialTop), Size(2 * dialW, dialH), style = thin)
-                ribs.forEach { (y, x) -> drawLine(ink, Offset(bodyW - half, y), Offset(x, y), sw) }
-            }
-        },
+            .padding(start = 14.dp, end = 21.dp, top = 24.dp, bottom = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        content = content,
     )
 }
 
-/** Tiny `PHONES` label and a level meter along the top of the body (decorative). */
 @Composable
-private fun PanelTop(modifier: Modifier) {
+private fun TrackTitle(walkman: WalkmanState) {
     val ink = LocalPalette.current.ink
-    Row(modifier.fillMaxWidth().clearAndSetSemantics { }, verticalAlignment = Alignment.CenterVertically) {
-        Text("PHONES", style = TextStyle(fontFamily = MonoFont, fontSize = 8.sp, letterSpacing = 0.5.sp), color = ink, maxLines = 1)
-        Spacer(Modifier.weight(1f))
-        Spacer(
-            Modifier.size(18.dp, 7.dp).drawBehind {
-                val bars = 5
-                val bw = 1.5.dp.toPx()
-                val gap = (size.width - bars * bw) / (bars - 1)
-                for (i in 0 until bars) {
-                    val bh = size.height * (i + 1) / bars
-                    drawRect(ink, Offset(i * (bw + gap), size.height - bh), Size(bw, bh))
-                }
-            },
-        )
-    }
+    val label = cassetteLabel(walkman)
+    Text(
+        if (walkman is WalkmanState.Active) label.title else walkmanHeadline(walkman),
+        style = MaterialTheme.typography.titleMedium, color = ink, textAlign = TextAlign.Center,
+        maxLines = 2, overflow = TextOverflow.Ellipsis,
+    )
+    if (walkman is WalkmanState.Active && label.artist.isNotEmpty()) Text(
+        "${label.side} side · ${label.artist}",
+        style = MaterialTheme.typography.labelMedium, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
+    )
 }
 
 @Composable
 private fun InactiveBody(w: WalkmanState, onOpenSpotify: (() -> Unit)?, onOpenAccessSettings: () -> Unit) {
-    val ink = LocalPalette.current.ink
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        AlbumArt(null, 64.dp, description = null)
-        Spacer(Modifier.width(12.dp))
-        Text(
-            walkmanHeadline(w),
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-            color = ink,
-            modifier = Modifier.weight(1f),
-        )
-    }
     if (w == WalkmanState.NoAccess) {
-        Spacer(Modifier.height(10.dp))
         PillButton("Allow notification access", true, onOpenAccessSettings, Modifier.fillMaxWidth()) { PillText("ALLOW ACCESS") }
     } else if (onOpenSpotify != null) {
-        Spacer(Modifier.height(10.dp))
         PillButton("Open Spotify", true, onOpenSpotify, Modifier.fillMaxWidth()) { PillText("OPEN SPOTIFY") }
     }
 }
@@ -279,7 +198,6 @@ private fun InactiveBody(w: WalkmanState, onOpenSpotify: (() -> Unit)?, onOpenAc
 @Composable
 private fun ActiveBody(
     np: NowPlaying,
-    art: Bitmap?,
     state: HomeUiState,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
@@ -288,15 +206,13 @@ private fun ActiveBody(
     onSeekToFraction: (Float) -> Unit,
 ) {
     val p = LocalPalette.current
-    // Art and title/artist live on the cassette above (masked in its label, handwritten on its sticker).
-    Spacer(Modifier.height(10.dp))
     ProgressBar(state.progress, np.canSeek, onSeekToFraction)
     Spacer(Modifier.height(2.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(state.positionText, style = MaterialTheme.typography.labelSmall, color = p.ink)
         Text(state.durationText, style = MaterialTheme.typography.labelSmall, color = p.ink)
     }
-    Spacer(Modifier.height(6.dp))
+    Spacer(Modifier.height(16.dp))
     ControlRow(np, onPlayPause, onNext, onPrevious, onSeekBy)
 }
 
@@ -342,14 +258,22 @@ private fun ControlRow(np: NowPlaying, onPlayPause: () -> Unit, onNext: () -> Un
 private fun ProgressBar(progress: Float?, canSeek: Boolean, onSeekToFraction: (Float) -> Unit) {
     val ink = LocalPalette.current.ink
     var drag by remember { mutableStateOf<Float?>(null) }
-    val shown = drag ?: progress
+    // Glide between the once-a-second updates; jump on a seek or a new track.
+    val previous = remember { floatArrayOf(0f) }
+    val target = progress ?: 0f
+    val step = target - previous[0]
+    val glide by animateFloatAsState(
+        target, if (step < 0f || step > 0.05f) snap() else tween(1_000, easing = LinearEasing), label = "progress",
+    )
+    SideEffect { previous[0] = target }
+    val shown = drag ?: progress?.let { glide }
     val seekable = canSeek && progress != null
     val currentSeek by rememberUpdatedState(onSeekToFraction)
     fun fractionAt(x: Float, width: Float, knob: Float): Float = ((x - knob) / (width - 2 * knob).coerceAtLeast(1f)).coerceIn(0f, 1f)
     Box(
         Modifier.fillMaxWidth().height(32.dp)
             .semantics {
-                contentDescription = if (shown == null) "Progress unknown" else "Progress ${(shown * 100).toInt()} percent" + if (seekable) ", drag to seek" else ""
+                contentDescription = if (progress == null) "Progress unknown" else "Progress ${(progress * 100).toInt()} percent" + if (seekable) ", drag to seek" else ""
             }
             .then(
                 if (!seekable) Modifier else Modifier
@@ -418,7 +342,7 @@ private fun PillButton(
     content: @Composable (Boolean) -> Unit,
 ) {
     val p = LocalPalette.current
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(50)
     val dash = with(LocalDensity.current) { remember(density) { PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())) } }
     Box(
         modifier
@@ -433,13 +357,13 @@ private fun PillButton(
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.fillMaxWidth().height(40.dp)
+            Modifier.fillMaxWidth().height(44.dp)
                 .let {
                     if (enabled) it.border(1.dp, p.ink, shape)
                     else it.drawBehind {
                         drawRoundRect(
                             p.ink, topLeft = Offset(0.5f, 0.5f), size = Size(size.width - 1f, size.height - 1f),
-                            cornerRadius = CornerRadius(8.dp.toPx()),
+                            cornerRadius = CornerRadius(size.height / 2),
                             style = Stroke(1.dp.toPx(), pathEffect = dash),
                         )
                     }

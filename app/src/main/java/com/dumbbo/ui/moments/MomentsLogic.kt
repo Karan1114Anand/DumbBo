@@ -74,6 +74,11 @@ object MomentsLogic {
         return kept + current.filter { it !in kept }
     }
 
+    const val PREVIEW_BOXES = 4
+
+    /** The preview row: every id in [order], then empty boxes (null) up to [PREVIEW_BOXES]. */
+    fun previewSlots(order: List<String>): List<String?> = order + List((PREVIEW_BOXES - order.size).coerceAtLeast(0)) { null }
+
     fun counter(index: Int, size: Int): String = if (size <= 0) "" else "${index + 1}/$size"
 
     fun stateText(r: HttpResult<*>): String = when (r) {

@@ -12,6 +12,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -676,14 +681,6 @@ class MainActivity : ComponentActivity() {
                     momentsConfigured = dumbBoApp.momentsConfigured,
                     onResetIdentity = momentsViewModel::resetIdentity,
                 )
-            } else if (showAllApps) {
-                AllAppsScreen(
-                    state.visibleApps,
-                    iconLoader = dumbBoApp.iconLoader,
-                    onLaunch = { launchApp(it) },
-                    onBack = { showAllApps = false },
-                    onPickCharacter = ::pickCharacter,
-                )
             } else {
                 val momentsState by momentsViewModel.state.collectAsState()
                 val recipientsState by momentsViewModel.recipients.collectAsState()
@@ -698,6 +695,7 @@ class MainActivity : ComponentActivity() {
                     pagerState = pager,
                     onAllApps = { showAllApps = true },
                     onLaunch = { launchApp(it) },
+                    onSwapDock = viewModel::onSwapDock,
                     onRequestNormal = viewModel::requestNormal,
                     onCancelCountdown = viewModel::cancelCountdown,
                     onReturnToSimple = viewModel::returnToSimple,
@@ -719,7 +717,7 @@ class MainActivity : ComponentActivity() {
                     onAddHabit = { habitEditorKey = HabitEditorRoutes.encode(HabitEditorRoute.Add) },
                     onOpenMood = { moodKey = MoodRoute.CHECKIN.key },
                     momentsNew = momentsState.unseen,
-                    momentsPage = { active, header ->
+                    momentsPage = { active ->
                         com.dumbbo.ui.moments.MomentsPage(
                             state = momentsState,
                             active = active,
@@ -734,10 +732,25 @@ class MainActivity : ComponentActivity() {
                             onLoadRecipients = momentsViewModel::loadRecipients,
                             onCloseRecipients = momentsViewModel::closeRecipients,
                             asleep = state.presence == com.dumbbo.domain.Presence.SLEEP,
-                            header = header,
                         )
                     },
                 )
+                // All Apps slides up over Home (swipe up or the hint); the empty pointerInput keeps touches off Home.
+                AnimatedVisibility(
+                    showAllApps,
+                    enter = slideInVertically(tween(260)) { it },
+                    exit = slideOutVertically(tween(200)) { it },
+                ) {
+                    Box(Modifier.fillMaxSize().pointerInput(Unit) {}) {
+                        AllAppsScreen(
+                            state.visibleApps,
+                            iconLoader = dumbBoApp.iconLoader,
+                            onLaunch = { launchApp(it) },
+                            onBack = { showAllApps = false },
+                            onPickCharacter = ::pickCharacter,
+                        )
+                    }
+                }
                 if (popupVisible) {
                     PikachuPopup(name = state.name, onDone = viewModel::onWaterDone, onLater = viewModel::onWaterLater)
                 }

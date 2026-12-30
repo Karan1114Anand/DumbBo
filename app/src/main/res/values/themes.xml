@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Window theme: Paper cream behind everything, so the window never shows dark before or around Compose. -->
+    <!-- Window theme: white behind everything, so the window never shows dark before or around Compose. -->
     <style name="Theme.DumbBo" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/paper_background</item>
         <item name="android:colorBackground">@color/paper_background</item>

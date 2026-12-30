@@ -45,6 +45,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.dumbbo.domain.HomeLayoutMath
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -80,18 +83,19 @@ internal fun moodLevel(score: Double?): Int = when {
 }
 
 
-/** Left column of small icons: habits, the playing art (opens the Walkman page) and Google search. */
+/** Row of small icons: habits, the playing art (opens the Walkman page), Moments and Google search. */
 @Composable
-internal fun SideRail(art: Bitmap?, onHabits: () -> Unit, onWalkman: () -> Unit, onMoments: () -> Unit, momentsNew: Boolean, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
+internal fun NavRow(art: Bitmap?, onHabits: () -> Unit, onWalkman: () -> Unit, onMoments: () -> Unit, momentsNew: Boolean, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    Column(modifier, verticalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween) {
-        RailBox("Habits", size, onHabits) { Text("●●●", style = Type.label, color = LocalPalette.current.ink) }
-        RailBox("Open Walkman", size, onWalkman) {
+    Row(modifier.fillMaxWidth()) {
+        val cell = Modifier.weight(1f)
+        RailBox("Habits", cell, onHabits) { Text("●●●", style = Type.label, color = LocalPalette.current.ink) }
+        RailBox("Open Walkman", cell, onWalkman) {
             if (art != null) Image(art.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             else Text("♪", fontSize = Tokens.Glyph, color = LocalPalette.current.ink)
         }
-        RailBox(if (momentsNew) "Moments, new" else "Moments", size, onMoments) { MomentsRailIcon(momentsNew) }
-        RailBox("Google search", size, { openGoogle(context) }) {
+        RailBox(if (momentsNew) "Moments, new" else "Moments", cell, onMoments) { MomentsRailIcon(momentsNew) }
+        RailBox("Google search", cell, { openGoogle(context) }) {
             Text("G", fontSize = Tokens.Glyph, fontWeight = FontWeight.Bold, color = LocalPalette.current.ink)
         }
     }
@@ -111,12 +115,16 @@ internal fun MomentsRailIcon(isNew: Boolean) {
 }
 
 @Composable
-private fun RailBox(description: String, size: androidx.compose.ui.unit.Dp, onClick: () -> Unit, content: @Composable () -> Unit) {
+private fun RailBox(description: String, modifier: Modifier, onClick: () -> Unit, content: @Composable () -> Unit) {
     val p = LocalPalette.current
-    Box(
-        Modifier.size(size).border(Tokens.Hairline, p.ink).clickable(role = Role.Button, onClickLabel = description, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { content() }
+    val shape = RoundedCornerShape(Tokens.TileCorner)
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(48.dp).border(Tokens.Hairline, p.ink, shape).clip(shape)
+                .clickable(role = Role.Button, onClickLabel = description, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) { content() }
+    }
 }
 
 private fun openGoogle(context: Context) {
@@ -162,7 +170,8 @@ internal fun MoodWidget(score: Double?, prompt: Boolean, onClick: () -> Unit, mo
     val p = LocalPalette.current
     val level = moodLevel(score)
     Column(
-        modifier.border(Tokens.Emphasis, p.ink).clickable(role = Role.Button, onClick = onClick).padding(8.dp),
+        modifier.border(Tokens.Hairline, p.ink, RoundedCornerShape(Tokens.TileCorner)).clip(RoundedCornerShape(Tokens.TileCorner))
+            .clickable(role = Role.Button, onClick = onClick).padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -185,10 +194,13 @@ internal fun MoodWidget(score: Double?, prompt: Boolean, onClick: () -> Unit, mo
     }
 }
 
-/** Tall photo frame: shows the picked photos in turn; tap = next (or add when empty), long-press = pick a new set. */
+/**
+ * Photo frame in the picture's own shape (see [HomeLayoutMath.photoFrame]): shows the picked photos in turn;
+ * tap = next (or add when empty), long-press = pick a new set.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun PhotoWidget(store: PhotoStore, modifier: Modifier = Modifier) {
+internal fun PhotoWidget(store: PhotoStore, contentWidth: Float, rowHeight: Float, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
     val ctx = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
@@ -210,16 +222,18 @@ internal fun PhotoWidget(store: PhotoStore, modifier: Modifier = Modifier) {
     }
     val current = files.getOrNull(index % files.size.coerceAtLeast(1))
     val bitmap by produceState<Bitmap?>(null, current) { value = current?.let { withContext(Dispatchers.IO) { PhotoStore.decode(it) } } }
+    val b = bitmap
+    val frame = HomeLayoutMath.photoFrame(contentWidth, rowHeight, b?.let { it.width.toFloat() / it.height })
+    val shape = RoundedCornerShape(Tokens.TileCorner)
     Box(
-        modifier.border(Tokens.Hairline, p.ink).combinedClickable(
+        modifier.size(frame.width.dp, frame.height.dp).border(Tokens.Hairline, p.ink, shape).clip(shape).combinedClickable(
             role = Role.Button,
             onClick = { if (files.size > 1) index = (index + 1) % files.size else pick() },
             onLongClick = pick,
         ),
         contentAlignment = Alignment.Center,
     ) {
-        val b = bitmap
-        if (b != null) Image(b.asImageBitmap(), null, Modifier.fillMaxSize().padding(6.dp), contentScale = ContentScale.Fit)
+        if (b != null) Image(b.asImageBitmap(), null, Modifier.fillMaxSize().padding(HomeLayoutMath.PHOTO_PAD.dp), contentScale = ContentScale.Fit)
         else Text("TAP TO ADD PHOTOS", style = Type.label, color = p.ink, textAlign = TextAlign.Center, modifier = Modifier.padding(8.dp))
     }
 }

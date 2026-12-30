@@ -54,6 +54,8 @@ data class Settings(
     val lastPostDay: Long? = null,
     /** The mascot shown in the app and its widgets. */
     val character: MascotCharacter = MascotCharacter.PIKACHU,
+    /** Dock labels left to right as the owner arranged them; empty = default order. */
+    val dockOrder: List<String> = emptyList(),
 )
 
 /** The gate for every launcher-only receiver, scheduler and worker. Moments-only (or a launcher not yet set up) runs none of them. */
@@ -131,6 +133,7 @@ class DataStoreSettingsRepository(private val store: DataStore<Preferences>) : S
         val lastNudgeDay = longPreferencesKey("last_nudge_day")
         val lastPostDay = longPreferencesKey("last_post_day")
         val character = stringPreferencesKey("character")
+        val dockOrder = stringPreferencesKey("dock_order")
     }
 
     override val settings: Flow<Settings> = store.data
@@ -164,6 +167,7 @@ class DataStoreSettingsRepository(private val store: DataStore<Preferences>) : S
             prefs[Keys.momentsEnabled] = s.momentsEnabled
             prefs[Keys.appMode] = s.appMode.name
             prefs[Keys.character] = s.character.id
+            prefs[Keys.dockOrder] = s.dockOrder.joinToString(",")
             prefs[Keys.widgetShowPhoto] = s.widgetShowPhoto
             prefs[Keys.momentsNudge] = s.momentsNudge
             prefs[Keys.launcherSetupPending] = s.launcherSetupPending
@@ -196,6 +200,7 @@ class DataStoreSettingsRepository(private val store: DataStore<Preferences>) : S
             lastNudgeDay = this[Keys.lastNudgeDay],
             lastPostDay = this[Keys.lastPostDay],
             character = Characters.byId(this[Keys.character]),
+            dockOrder = this[Keys.dockOrder]?.split(",")?.filter { it.isNotEmpty() } ?: d.dockOrder,
         )
     }
 

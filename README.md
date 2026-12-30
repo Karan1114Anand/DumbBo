@@ -6,7 +6,7 @@
 
 <p align="center">
   A calm, purpose-only Android launcher and widget set.<br>
-  Black and white, monospace, thin lines. Your phone shows what you need and little else.
+  Black and white, monospace, thin lines, light or dark. Your phone shows what you need and little else.
 </p>
 
 <p align="center">
@@ -74,18 +74,20 @@ DumbBo has three pages. Swipe sideways to move between them.
 
 | Piece | What it does |
 |---|---|
-| **Clock and day timeline** | Dot-matrix clock, date and a bar for the day with a NOW marker. The fill is solid in Awake and dashed in Sleep. |
+| **Clock and day timeline** | Clock, date and a bar for the day with a NOW marker. The fill is solid in Awake and dashed in Sleep. |
 | **Step dots** | Ten dots toward your goal (10,000 by default), read from Health Connect. |
-| **Left rail** | Habits, the Walkman, Moments and Google search, one tap each. |
-| **Mood and photo boxes** | A mood face that fades as your mood drops, and a rotating photo of your choice. |
-| **Habits** | Daily habits with dots, streaks, and optional reminders that also show on the timeline. |
-| **Dock** | Phone, WhatsApp, your chosen payment app, and the camera. |
-| **All apps** | A plain text list. In Simple mode it shows only the apps you allowed. |
+| **Mood and photo boxes** | A mood face that fades as your mood drops, and a rotating photo of your choice. The photo frame follows the picture's shape, portrait or landscape. |
+| **Icon row** | Habits, the Walkman, Moments and Google search, one tap each. |
+| **Habits** | Daily habits with dots, streaks, and optional reminders that also show on the timeline. Open them from the icon row. |
+| **All apps** | Swipe up (or tap ALL APPS) for a plain text list. In Simple mode it shows only the apps you allowed. |
 | **Mode pills** | Switch Simple/Normal and Awake/Sleep. |
+| **Dock** | Phone, WhatsApp, your chosen payment app, and the camera. Press and hold one and drag it onto another to swap their places. |
+
+Choose the **Light** or **Dark** theme in Settings.
 
 ### Walkman
 
-A cassette player for Spotify. The album art is masked inside the cassette and the track is written on its label like a handwritten sticker. Play, pause, skip, jump 15 seconds, and **drag the progress bar to any point in the song**. Tap the cassette to open Spotify.
+A pocket cassette player for Spotify. The album art is printed on the cassette behind the door, with the reels turning through it. Play, pause, skip, jump 15 seconds, and **drag the progress bar to any point in the song**. Tap the cassette to open Spotify.
 
 ### Mood and water
 
@@ -112,9 +114,11 @@ A quiet "here is what I am doing right now" for a few close friends. A **Moment*
 
 **Post a Moment.** Open the Moments page, press POST, and the app takes the selfie and then the rear photo about a second apart. Check the preview, pick who sees it, and send. You can post any time. An optional daily nudge picks one random moment in your waking day to remind you. It can be switched off.
 
-**Add friends.** Each person has a short friend code. Swap codes **both ways** to become friends. You can have up to 10 friends. There is no contact upload and no search by phone number.
+**Look back.** Small previews show each friend's Moment, and VIEW next to "Your last" opens the newest one you sent. A preview does not count as seen.
 
-**Choose the audience.** All friends, a Close list, or one saved Custom list.
+**Add friends.** Sign in, search for someone by their exact username, email or phone number, and send a request. They become your friend when they accept. You can have up to 25 friends, make groups with them, and hide yourself from search. There is no contact upload.
+
+**Choose the audience.** All friends, a Close list, one saved Custom list, or a group.
 
 **Life of a Moment.**
 - It stays for 24 hours after a friend sees it.

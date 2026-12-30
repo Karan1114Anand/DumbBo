@@ -6,8 +6,8 @@ import org.junit.Test
 
 class PaletteTest {
     @Test
-    fun paper_isCreamOnBlack() {
-        assertEquals(Palette(Color(0xFFDFCFA6), Color(0xFF2A2016)), paletteFor(AppTheme.PAPER))
+    fun light_isNearBlackOnWhite() {
+        assertEquals(Palette(Color.White, Color(0xFF111111)), paletteFor(AppTheme.PAPER))
     }
 
     @Test
@@ -17,11 +17,16 @@ class PaletteTest {
 
     @Test
     fun unloadedTheme_usesPaperBackground() {
-        assertEquals(Color(0xFFDFCFA6), backgroundFor(null))
+        assertEquals(Color.White, backgroundFor(null))
     }
 
     @Test
     fun amoled_usesBlack() {
         assertEquals(Color.Black, backgroundFor(AppTheme.AMOLED))
+    }
+
+    @Test
+    fun settingsLabels_areLightAndDark() {
+        assertEquals(listOf("LIGHT", "DARK"), AppTheme.entries.map { it.label })
     }
 }

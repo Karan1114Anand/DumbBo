@@ -15,16 +15,17 @@ import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.Modifier
 
-enum class AppTheme { PAPER, AMOLED }
+/** The names are persisted; [label] is what Settings shows. */
+enum class AppTheme(val label: String) { PAPER("LIGHT"), AMOLED("DARK") }
 
 data class Palette(val background: Color, val ink: Color)
 
 fun paletteFor(theme: AppTheme): Palette = when (theme) {
-    AppTheme.PAPER -> Palette(Color(0xFFDFCFA6), Color(0xFF2A2016))
+    AppTheme.PAPER -> Palette(Color.White, Color(0xFF111111))
     AppTheme.AMOLED -> Palette(Color.Black, Color.White)
 }
 
-/** Background for a theme that may not be loaded yet: Paper until known, so Paper users never see black. */
+/** Background for a theme that may not be loaded yet: light until known, so light users never see black. */
 fun backgroundFor(theme: AppTheme?): Color = paletteFor(theme ?: AppTheme.PAPER).background
 
 val LocalPalette = staticCompositionLocalOf { paletteFor(AppTheme.PAPER) }

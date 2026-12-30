@@ -8,6 +8,17 @@ data class DockItem(val label: String, val app: AppEntry)
  */
 object Dock {
     private val KNOWN_ROLES = listOf("whatsapp", "upi", "camera")
+    val DEFAULT_ORDER = listOf("phone") + KNOWN_ROLES
+
+    /** [items] in the owner's [order] of labels; labels missing from it keep their default place at the end. */
+    fun arrange(items: List<DockItem>, order: List<String>): List<DockItem> =
+        items.sortedBy { item -> order.indexOf(item.label).let { if (it < 0) order.size + DEFAULT_ORDER.indexOf(item.label) else it } }
+
+    /** The full order after [a] and [b] trade places. */
+    fun swapped(order: List<String>, a: String, b: String): List<String> {
+        val full = order.filter { it in DEFAULT_ORDER }.distinct().let { kept -> kept + DEFAULT_ORDER.filter { it !in kept } }
+        return full.map { if (it == a) b else if (it == b) a else it }
+    }
 
     fun pick(visible: List<AppEntry>, phonePackages: Set<String>, cameraPackages: Set<String> = emptySet(), upiApp: AppEntry? = null): List<DockItem> {
         val byPackage = visible.associateBy { it.packageName }

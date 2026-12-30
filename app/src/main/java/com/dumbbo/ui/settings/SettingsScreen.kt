@@ -73,7 +73,7 @@ private fun SettingsBody(state: SettingsUiState, vm: SettingsViewModel, momentsC
         Section("THEME") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppTheme.values().forEach { t ->
-                    Chip(t.name, selected = s.theme == t, onClick = { vm.setTheme(t) })
+                    Chip(t.label, selected = s.theme == t, onClick = { vm.setTheme(t) })
                 }
             }
         }

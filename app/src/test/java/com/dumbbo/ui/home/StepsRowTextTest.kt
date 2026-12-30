@@ -2,7 +2,6 @@ package com.dumbbo.ui.home
 
 import com.dumbbo.domain.StepsResult
 import org.junit.Assert.assertEquals
-import androidx.compose.ui.unit.dp
 import org.junit.Test
 
 class StepsRowTextTest {
@@ -13,10 +12,8 @@ class StepsRowTextTest {
     @Test fun failed_text() = assertEquals("STEPS: --", stepsText(StepsResult.Failed, 10000))
 }
 
-class PillLeftTest {
-    private val w = 280.dp
-    private val pill = 36.dp
-    @Test fun atZero_clampedToZero() = assertEquals(0.dp, pillLeft(0f, w, pill))
-    @Test fun atOne_clampedToRightEdge() = assertEquals(w - pill, pillLeft(1f, w, pill))
-    @Test fun atHalf_centred() = assertEquals(w / 2 - pill / 2, pillLeft(0.5f, w, pill))
+class KnobCentreTest {
+    @Test fun atZero_staysInside() = assertEquals(7f, knobCentre(0f, 280f, 7f), 0f)
+    @Test fun atOne_staysInside() = assertEquals(273f, knobCentre(1f, 280f, 7f), 0f)
+    @Test fun atHalf_centred() = assertEquals(140f, knobCentre(0.5f, 280f, 7f), 0f)
 }

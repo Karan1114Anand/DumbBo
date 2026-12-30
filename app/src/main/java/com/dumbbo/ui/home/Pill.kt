@@ -21,11 +21,11 @@ import com.dumbbo.ui.theme.LocalPalette
 import com.dumbbo.ui.theme.Tokens
 import com.dumbbo.ui.theme.Type
 
-private val PILL_VISUAL = 32.dp
+private val PILL_VISUAL = 26.dp
 
 /**
  * Thin outlined two-segment pill, e.g. `SIMPLE / NORMAL`; the active side is filled with ink.
- * The drawn pill is 32dp high; each side's tap area is 48dp high.
+ * The drawn pill is 26dp high; each side's tap area is 40dp high.
  */
 @Composable
 fun TwoWayPill(
@@ -58,8 +58,8 @@ private fun PillSide(text: String, active: Boolean, onClick: () -> Unit) {
     val p = LocalPalette.current
     Box(
         Modifier
-            .heightIn(min = 48.dp)
-            .widthIn(min = 76.dp)
+            .heightIn(min = 40.dp)
+            .widthIn(min = 58.dp)
             .clickable(enabled = !active, role = Role.Button, onClick = onClick)
             .drawBehind {
                 if (active) {
@@ -67,7 +67,7 @@ private fun PillSide(text: String, active: Boolean, onClick: () -> Unit) {
                     drawRoundRect(p.ink, Offset(0f, (size.height - h) / 2), Size(size.width, h), CornerRadius(h / 2))
                 }
             }
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(text, style = Type.label, color = if (active) p.background else p.ink, maxLines = 1)

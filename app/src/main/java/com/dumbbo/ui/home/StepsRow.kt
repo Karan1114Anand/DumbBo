@@ -5,12 +5,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -35,40 +33,27 @@ internal fun stepsText(steps: StepsResult?, goal: Int): String = when (steps) {
     is StepsResult.Count -> StepDots.label(steps.steps, goal)
 }
 
-private val DOT = 12.dp
+private val DOT = 7.dp
 
-/** `HABITS: done / scheduled today   STREAK: best`; null when no habit is scheduled today. */
-internal fun habitsLine(rows: List<HabitRow>): String? {
-    val scheduled = rows.filter { it.dots.lastOrNull().let { d -> d != null && d != com.dumbbo.domain.DotState.OFF } }
-    if (scheduled.isEmpty()) return null
-    val done = scheduled.count { it.dots.last() == com.dumbbo.domain.DotState.DONE }
-    return "HABITS: $done / ${scheduled.size}   STREAK: ${rows.maxOf { it.streak }}"
-}
-
+/** `STEPS: x / goal`, led by the step dots when [dots]; wraps when the two do not fit on one line. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun StepsRow(steps: StepsResult?, goal: Int, onRequestPermission: () -> Unit, modifier: Modifier = Modifier) {
+fun StepsRow(steps: StepsResult?, goal: Int, onRequestPermission: () -> Unit, modifier: Modifier = Modifier, dots: Boolean = true) {
     val p = LocalPalette.current
     val filled = if (steps is StepsResult.Count) StepDots.filled(steps.steps, goal) else 0
     val needsPermission = steps is StepsResult.NeedsPermission
-    Column(
+    FlowRow(
         modifier.fillMaxWidth().let {
             if (needsPermission) it.heightIn(min = 48.dp).clickable(onClick = onRequestPermission) else it
         },
-        horizontalAlignment = Alignment.Start,
+        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
         verticalArrangement = Arrangement.Center,
     ) {
-        Row(Modifier.fillMaxWidth()) {
+        if (dots) Row(Modifier.align(Alignment.CenterVertically), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             repeat(StepDots.COUNT) { i ->
-                // Equal weighted cells, dot centred in each, so any width works.
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    Box(
-                        Modifier.size(DOT).border(1.dp, p.ink, CircleShape)
-                            .background(if (i < filled) p.ink else p.background, CircleShape),
-                    )
-                }
+                Box(Modifier.size(DOT).border(1.dp, p.ink, CircleShape).background(if (i < filled) p.ink else p.background, CircleShape))
             }
         }
-        Spacer(Modifier.height(8.dp))
-        Text(stepsText(steps, goal), style = Type.body, color = p.ink, maxLines = 1)
+        Text(stepsText(steps, goal), Modifier.align(Alignment.CenterVertically), style = Type.label, color = p.ink, maxLines = 1)
     }
 }

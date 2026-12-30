@@ -1,5 +1,12 @@
 package com.dumbbo.ui.walkman
 
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.runtime.remember
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -26,15 +33,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.runtime.remember
-import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -61,77 +61,64 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /** Width / height of the big cassette drawing. */
-internal const val CASSETTE_RATIO = 1.7f
+internal const val CASSETTE_RATIO = 1.65f
 
 internal const val SEEK_MS = 15_000L
 
 /**
- * Line-art cassette: shell, label frame, reel window with two spoked reels, tape-head trapezoid and screws. The album
- * [art] (the only colour) is masked inside the label frame, and [label] is handwritten on a sticker strip under the
- * reel window. Drawn as large as fits [modifier]'s size at [CASSETTE_RATIO], centred. The reel angle is read only while drawing.
+ * The cassette seen through the Walkman's door: soft shell, the album [art] printed across its label, the reel window
+ * cut through the middle of it and the tape-head ridge below. Drawn as large as fits [modifier]'s size at
+ * [CASSETTE_RATIO], centred. The reel angle is read only while drawing.
  */
 @Composable
-fun Cassette(reelAngleDeg: () -> Float, modifier: Modifier = Modifier, art: Bitmap? = null, label: CassetteLabel? = null) {
-    val p = LocalPalette.current
-    val ink = p.ink
+fun Cassette(reelAngleDeg: () -> Float, art: Bitmap?, modifier: Modifier = Modifier) {
+    val ink = LocalPalette.current.ink
+    val paper = LocalPalette.current.background
     val image = remember(art) { art?.asImageBitmap() }
-    val desc = label?.let { "Now playing. " + it.title + if (it.artist.isNotEmpty()) ", " + it.artist else "" }
-    Canvas(modifier.clearAndSetSemantics { if (desc != null) contentDescription = desc }) {
+    Canvas(modifier.clearAndSetSemantics { }) {
         val cw = min(size.width, size.height * CASSETTE_RATIO)
         val ch = cw / CASSETTE_RATIO
         val ox = (size.width - cw) / 2f
         val oy = (size.height - ch) / 2f
-        val sw = 1.dp.toPx()
-        val half = sw / 2f
-        val thin = Stroke(sw)
-        fun at(fx: Float, fy: Float) = Offset(ox + cw * fx, oy + ch * fy)
-        // Shell and label frame.
-        drawRoundRect(ink, Offset(ox + half, oy + half), Size(cw - sw, ch - sw), CornerRadius(ch * 0.06f), thin)
-        val labelTL = at(0.06f, 0.08f)
-        val labelSize = Size(cw * 0.88f, ch * 0.70f)
-        val labelCorner = CornerRadius(ch * 0.04f)
-        if (image != null) {
-            val clip = Path().apply { addRoundRect(RoundRect(Rect(labelTL, labelSize), labelCorner)) }
-            clipPath(clip) { drawCropped(image, labelTL, labelSize) }
-        }
-        drawRoundRect(ink, labelTL, labelSize, labelCorner, thin)
-        // Reel window (opaque so it reads on top of the art).
-        val winTL = at(0.17f, 0.19f)
-        val winSize = Size(cw * 0.66f, ch * 0.34f)
-        drawRoundRect(p.background, winTL, winSize, CornerRadius(winSize.height / 2f))
-        reelWindow(winTL, winSize, reelAngleDeg(), ink)
-        if (label != null) {
-            labelSticker(at(0.10f, 0.56f), Size(cw * 0.80f, ch * 0.20f), label, ink, p.background)
-        } else {
-            drawLine(ink, at(0.45f, 0.70f), at(0.48f, 0.65f), sw)
-            drawLine(ink, at(0.48f, 0.65f), at(0.57f, 0.65f), sw)
-            drawLine(ink, at(0.57f, 0.65f), at(0.545f, 0.615f), sw)
-        }
-        // Tape-head trapezoid along the bottom edge, screws in the bottom corners.
-        drawLine(ink, at(0.25f, 1f), at(0.29f, 0.84f), sw)
-        drawLine(ink, at(0.29f, 0.84f), at(0.71f, 0.84f), sw)
-        drawLine(ink, at(0.71f, 0.84f), at(0.75f, 1f), sw)
-        val sr = 1.5.dp.toPx()
-        drawCircle(ink, sr, at(0.04f, 0.9f), style = thin)
-        drawCircle(ink, sr, at(0.96f, 0.9f), style = thin)
-    }
-}
+        val sw = 2.dp.toPx()
+        val line = Stroke(sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawRoundRect(ink, Offset(ox + sw / 2, oy + sw / 2), Size(cw - sw, ch - sw), CornerRadius(ch * 0.12f), line)
 
-/** Centre-crops [image] into the rectangle at [topLeft] of [size]. */
-private fun DrawScope.drawCropped(image: ImageBitmap, topLeft: Offset, size: Size) {
-    val dr = size.width / size.height
-    val sr = image.width.toFloat() / image.height
-    val (sx, sy, sw, sh) = if (sr > dr) {
-        val w = (image.height * dr).toInt().coerceAtLeast(1)
-        listOf((image.width - w) / 2, 0, w, image.height)
-    } else {
-        val h = (image.width / dr).toInt().coerceAtLeast(1)
-        listOf(0, (image.height - h) / 2, image.width, h)
+        val labelAt = Offset(ox + cw * 0.06f, oy + ch * 0.09f)
+        val label = Size(cw * 0.88f, ch * 0.66f)
+        val labelCorner = CornerRadius(ch * 0.08f)
+        if (image != null) {
+            // Centre crop to the label's shape.
+            val ratio = label.width / label.height
+            val srcW = minOf(image.width, (image.height * ratio).toInt()).coerceAtLeast(1)
+            val srcH = minOf(image.height, (image.width / ratio).toInt()).coerceAtLeast(1)
+            val clip = Path().apply { addRoundRect(RoundRect(Rect(labelAt, label), labelCorner)) }
+            clipPath(clip) {
+                drawImage(
+                    image,
+                    srcOffset = IntOffset((image.width - srcW) / 2, (image.height - srcH) / 2),
+                    srcSize = IntSize(srcW, srcH),
+                    dstOffset = IntOffset(labelAt.x.toInt(), labelAt.y.toInt()),
+                    dstSize = IntSize(label.width.toInt() + 1, label.height.toInt() + 1),
+                )
+            }
+        }
+        drawRoundRect(ink, labelAt, label, labelCorner, line)
+
+        val windowAt = Offset(ox + cw * 0.17f, labelAt.y + label.height * 0.25f)
+        val window = Size(cw * 0.66f, label.height * 0.50f)
+        drawRoundRect(paper, windowAt, window, CornerRadius(window.height / 2))
+        reelWindow(windowAt, window, reelAngleDeg(), ink)
+
+        val ridge = Path().apply {
+            moveTo(ox + cw * 0.20f, oy + ch)
+            quadraticTo(ox + cw * 0.23f, oy + ch * 0.82f, ox + cw * 0.28f, oy + ch * 0.82f)
+            lineTo(ox + cw * 0.72f, oy + ch * 0.82f)
+            quadraticTo(ox + cw * 0.77f, oy + ch * 0.82f, ox + cw * 0.80f, oy + ch)
+        }
+        drawPath(ridge, ink, style = line)
+        listOf(0.34f, 0.66f).forEach { drawCircle(ink, ch * 0.025f, Offset(ox + cw * it, oy + ch * 0.91f), style = line) }
     }
-    drawImage(
-        image, IntOffset(sx, sy), IntSize(sw, sh), IntOffset(topLeft.x.roundToInt(), topLeft.y.roundToInt()),
-        IntSize(size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1)),
-    )
 }
 
 private val HAND: android.graphics.Typeface by lazy { android.graphics.Typeface.create("cursive", android.graphics.Typeface.ITALIC) }

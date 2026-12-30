@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.dumbbo.data.upright
 import com.dumbbo.ui.theme.LocalPalette
 import com.dumbbo.ui.theme.MonoFont
 import kotlinx.coroutines.Dispatchers
@@ -48,7 +49,7 @@ internal fun decodeJpegCapped(bytes: ByteArray, maxSide: Int = 1280): Bitmap? = 
         android.media.ExifInterface(java.io.ByteArrayInputStream(bytes))
             .getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL)
     } catch (_: Exception) { android.media.ExifInterface.ORIENTATION_NORMAL }
-    rotated(bmp, orientation)
+    bmp?.let { upright(it, orientation) }
 } catch (_: Throwable) { null }
 
 internal fun decodeCapped(file: File, maxSide: Int = 1280): Bitmap? = try {
@@ -57,19 +58,7 @@ internal fun decodeCapped(file: File, maxSide: Int = 1280): Bitmap? = try {
     null
 }
 
-private fun rotated(bmp: Bitmap?, orientation: Int): Bitmap? {
-    if (bmp == null) return null
-    val m = android.graphics.Matrix()
-    when (orientation) {
-        android.media.ExifInterface.ORIENTATION_ROTATE_90 -> m.postRotate(90f)
-        android.media.ExifInterface.ORIENTATION_ROTATE_180 -> m.postRotate(180f)
-        android.media.ExifInterface.ORIENTATION_ROTATE_270 -> m.postRotate(270f)
-        else -> return bmp
-    }
-    return Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
-}
-
-/** Frame colour: paper on the light theme, plain white on dark themes (a white polaroid). */
+/** Frame colour: white on the light theme, plain white on dark themes (a white polaroid). */
 @Composable
 internal fun frameColors(): Pair<Color, Color> {
     val p = LocalPalette.current
@@ -109,8 +98,8 @@ fun Polaroid(rear: File, selfie: File, caption: String, stacked: Boolean, modifi
 }
 
 @Composable
-internal fun PhotoOrPlaceholder(file: File, modifier: Modifier, ink: Color, bg: Color) {
-    val bmp by produceState<Bitmap?>(null, file.path) { value = withContext(Dispatchers.IO) { decodeCapped(file) } }
+internal fun PhotoOrPlaceholder(file: File, modifier: Modifier, ink: Color, bg: Color, maxSide: Int = 1280) {
+    val bmp by produceState<Bitmap?>(null, file.path) { value = withContext(Dispatchers.IO) { decodeCapped(file, maxSide) } }
     val b = bmp
     Box(modifier.background(bg), contentAlignment = Alignment.Center) {
         if (b != null) Image(b.asImageBitmap(), contentDescription = "Moment photo", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)

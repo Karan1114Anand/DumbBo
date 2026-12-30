@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -74,7 +76,8 @@ internal fun Glyph(kind: GlyphKind, enabled: Boolean, modifier: Modifier = Modif
 @Composable
 internal fun AlbumArt(art: Bitmap?, size: Dp, description: String?, modifier: Modifier = Modifier) {
     val ink = LocalPalette.current.ink
-    Box(modifier.size(size).border(1.dp, ink).padding(1.dp)) {
+    val shape = RoundedCornerShape(10.dp)
+    Box(modifier.size(size).border(1.dp, ink, shape).padding(1.dp).clip(shape)) {
         if (art != null) {
             Image(
                 remember(art) { art.asImageBitmap() },

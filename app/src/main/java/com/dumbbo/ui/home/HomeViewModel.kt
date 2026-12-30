@@ -344,6 +344,10 @@ class HomeViewModel(
     fun habitById(id: String): Habit? = habitListOrNull.value?.firstOrNull { it.id == id }
 
     /** Toggles the VM's current day, which follows the 1 s ticker (up to 1 s behind the wall clock at midnight). */
+    fun onSwapDock(a: String, b: String) {
+        viewModelScope.launch { settings.tryUpdate { it.copy(dockOrder = Dock.swapped(it.dockOrder, a, b)) } }
+    }
+
     fun onToggleHabitToday(id: String) {
         val today = todayEpoch.value
         mutateHabits { l -> l.map { if (it.id == id) HabitMath.toggle(it, today, today) else it } }
@@ -662,7 +666,7 @@ class HomeViewModel(
 
     private fun build(now: ZonedDateTime, f: FocusState, p: Presence, h: HomeApps, s: Settings) =
         HomeUiState(
-            now = now, focus = f, presence = p, visibleApps = h.visible, dock = h.dock, theme = s.theme, name = s.name,
+            now = now, focus = f, presence = p, visibleApps = h.visible, dock = Dock.arrange(h.dock, s.dockOrder), theme = s.theme, name = s.name,
             stepGoal = s.stepGoal, timeline = TimelineGeometry.build(s.schedule, now), upiApp = h.upi,
         )
 }
